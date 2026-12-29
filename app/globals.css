@@ -1,26 +1,69 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Ink on Paper (Default) */
+  --bg-canvas: #faf8f5;
+  --bg-surface: #f3efe6;
+  --bg-elevated: #ffffff;
+  --border-subtle: #e4dfd5;
+  --border-strong: #cfc8bc;
+  --border-focus: #1e3a5f;
+  --text-primary: #1a1918;
+  --text-secondary: #57534e;
+  --text-muted: #8c857b;
+  --accent-ink: #1e3a5f;
+  --accent-ink-hover: #152b47;
+  --accent-seal: #b44c32;
+  --status-success: #1f7a54;
+  --status-warning: #b45309;
+  --status-danger: #b91c1c;
+}
+
+[data-theme="darkroom"] {
+  /* Darkroom (Warm Obsidian Alternative) */
+  --bg-canvas: #141312;
+  --bg-surface: #1c1a18;
+  --bg-elevated: #24211e;
+  --border-subtle: #2e2a26;
+  --border-strong: #443e38;
+  --border-focus: #7da6d9;
+  --text-primary: #f3efe8;
+  --text-secondary: #bdb5aa;
+  --text-muted: #888076;
+  --accent-ink: #7da6d9;
+  --accent-ink-hover: #96b9e4;
+  --accent-seal: #d97055;
+  --status-success: #3ca374;
+  --status-warning: #e09132;
+  --status-danger: #e05252;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-border-focus: var(--border-focus);
+  --color-ink-primary: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-ink-hover: var(--accent-ink-hover);
+  --color-accent-seal: var(--accent-seal);
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
+  --color-status-danger: var(--status-danger);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --font-screenplay: var(--font-courier-prime), "Courier New", Courier, monospace;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
 }
