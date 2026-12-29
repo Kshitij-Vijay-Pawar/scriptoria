@@ -67,3 +67,61 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
 }
+
+/* Industry-Standard Screenplay Sheet (8.5" x 11", 12pt Courier Prime) */
+.screenplay-sheet {
+  width: 8.5in;
+  max-width: 100%;
+  min-height: 11in;
+  padding: 1in 1in 1in 1.5in;
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-screenplay);
+  font-size: 12pt;
+  line-height: 1.05;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 2px 18px rgba(26, 25, 24, 0.06);
+}
+
+.screenplay-sheet .ProseMirror {
+  outline: none;
+  min-height: 9in;
+}
+
+.screenplay-sheet .sp-scene-heading {
+  text-transform: uppercase;
+  font-weight: 700;
+  margin-top: 1.5em;
+  margin-bottom: 0.75em;
+}
+
+.screenplay-sheet .sp-action {
+  margin-bottom: 0.85em;
+}
+
+.screenplay-sheet .sp-character {
+  text-transform: uppercase;
+  margin-top: 1em;
+  margin-left: 2.2in;
+  margin-bottom: 0;
+}
+
+.screenplay-sheet .sp-parenthetical {
+  font-style: italic;
+  margin-left: 1.6in;
+  margin-right: 1.5in;
+  margin-bottom: 0;
+}
+
+.screenplay-sheet .sp-dialogue {
+  margin-left: 1in;
+  margin-right: 1.5in;
+  margin-bottom: 0.85em;
+}
+
+.screenplay-sheet .sp-transition {
+  text-transform: uppercase;
+  text-align: right;
+  margin-top: 1em;
+  margin-bottom: 1.25em;
+}

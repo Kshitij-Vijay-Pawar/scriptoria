@@ -1,0 +1,303 @@
+import "server-only";
+import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
+import type { ScriptTree } from "./script.service";
+
+// Industry-standard US Letter screenplay geometry (points: 72pt = 1 inch)
+export const SCREENPLAY_PAGE_WIDTH = 612; // 8.5"
+export const SCREENPLAY_PAGE_HEIGHT = 792; // 11"
+export const MARGIN_LEFT = 108; // 1.5"
+export const MARGIN_RIGHT = 72; // 1.0"
+export const MARGIN_TOP = 72; // 1.0"
+export const MARGIN_BOTTOM = 72; // 1.0"
+export const FONT_SIZE = 12; // 12pt Courier
+export const LINE_HEIGHT = 12; // 6 lines per inch (industry standard)
+
+interface TiptapNode {
+  type?: string;
+  text?: string;
+  content?: TiptapNode[];
+}
+
+export interface PdfExportOptions {
+  includeTitlePage?: boolean;
+  includeSceneNumbers?: boolean;
+}
+
+function extractNodeText(node: TiptapNode): string {
+  if (typeof node.text === "string") return node.text;
+  if (!Array.isArray(node.content)) return "";
+  return node.content.map(extractNodeText).join("");
+}
+
+function wrapText(
+  text: string,
+  font: PDFFont,
+  fontSize: number,
+  maxWidth: number,
+): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [""];
+
+  const lines: string[] = [];
+  let current = "";
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+      current = candidate;
+    } else {
+      if (current) lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+export async function generateScreenplayPdf(
+  script: ScriptTree,
+  options: PdfExportOptions = {},
+): Promise<Uint8Array> {
+  const { includeTitlePage = true, includeSceneNumbers = false } = options;
+
+  const pdfDoc = await PDFDocument.create();
+  const courier = await pdfDoc.embedFont(StandardFonts.Courier);
+  const courierBold = await pdfDoc.embedFont(StandardFonts.CourierBold);
+  const courierOblique = await pdfDoc.embedFont(StandardFonts.CourierOblique);
+  const ink = rgb(0.1, 0.1, 0.09);
+
+  // 1. Optional Title Page
+  if (includeTitlePage) {
+    const titlePage = pdfDoc.addPage([
+      SCREENPLAY_PAGE_WIDTH,
+      SCREENPLAY_PAGE_HEIGHT,
+    ]);
+    const centerX = SCREENPLAY_PAGE_WIDTH / 2;
+
+    const upperTitle = script.title.toUpperCase();
+    const titleWidth = courierBold.widthOfTextAtSize(upperTitle, 14);
+    titlePage.drawText(upperTitle, {
+      x: centerX - titleWidth / 2,
+      y: SCREENPLAY_PAGE_HEIGHT * 0.62,
+      size: 14,
+      font: courierBold,
+      color: ink,
+    });
+
+    if (script.subtitle) {
+      const subWidth = courier.widthOfTextAtSize(script.subtitle, FONT_SIZE);
+      titlePage.drawText(script.subtitle, {
+        x: centerX - subWidth / 2,
+        y: SCREENPLAY_PAGE_HEIGHT * 0.58,
+        size: FONT_SIZE,
+        font: courier,
+        color: ink,
+      });
+    }
+
+    const byLabel = "Written by";
+    const byWidth = courier.widthOfTextAtSize(byLabel, FONT_SIZE);
+    titlePage.drawText(byLabel, {
+      x: centerX - byWidth / 2,
+      y: SCREENPLAY_PAGE_HEIGHT * 0.5,
+      size: FONT_SIZE,
+      font: courier,
+      color: ink,
+    });
+
+    const author = script.writtenBy || "Anonymous";
+    const authorWidth = courier.widthOfTextAtSize(author, FONT_SIZE);
+    titlePage.drawText(author, {
+      x: centerX - authorWidth / 2,
+      y: SCREENPLAY_PAGE_HEIGHT * 0.47,
+      size: FONT_SIZE,
+      font: courier,
+      color: ink,
+    });
+
+    if (script.contactInfo) {
+      const contactLines = script.contactInfo.split("\n");
+      contactLines.forEach((line, idx) => {
+        titlePage.drawText(line, {
+          x: MARGIN_LEFT,
+          y: MARGIN_BOTTOM + (contactLines.length - 1 - idx) * LINE_HEIGHT,
+          size: FONT_SIZE,
+          font: courier,
+          color: ink,
+        });
+      });
+    }
+  }
+
+  // 2. Script Body Pages
+  let pageNumber = 1;
+  let page = pdfDoc.addPage([SCREENPLAY_PAGE_WIDTH, SCREENPLAY_PAGE_HEIGHT]);
+  let cursorY = SCREENPLAY_PAGE_HEIGHT - MARGIN_TOP;
+  let lastCharacterName = "";
+
+  const startNewPage = (continuedCharacter?: string) => {
+    pageNumber += 1;
+    page = pdfDoc.addPage([SCREENPLAY_PAGE_WIDTH, SCREENPLAY_PAGE_HEIGHT]);
+    cursorY = SCREENPLAY_PAGE_HEIGHT - MARGIN_TOP;
+
+    const numText = `${pageNumber}.`;
+    const numWidth = courier.widthOfTextAtSize(numText, FONT_SIZE);
+    page.drawText(numText, {
+      x: SCREENPLAY_PAGE_WIDTH - MARGIN_RIGHT - numWidth,
+      y: SCREENPLAY_PAGE_HEIGHT - 36,
+      size: FONT_SIZE,
+      font: courier,
+      color: ink,
+    });
+
+    if (continuedCharacter) {
+      page.drawText(`${continuedCharacter} (CONT'D)`, {
+        x: 266, // 3.7" from left
+        y: cursorY,
+        size: FONT_SIZE,
+        font: courier,
+        color: ink,
+      });
+      cursorY -= LINE_HEIGHT;
+    }
+  };
+
+  const ensureSpace = (linesNeeded: number, isDialogue = false) => {
+    const minY = MARGIN_BOTTOM + (isDialogue ? LINE_HEIGHT : 0);
+    if (cursorY - linesNeeded * LINE_HEIGHT < minY) {
+      if (isDialogue && lastCharacterName) {
+        page.drawText("(MORE)", {
+          x: 266,
+          y: MARGIN_BOTTOM,
+          size: FONT_SIZE,
+          font: courier,
+          color: ink,
+        });
+        startNewPage(lastCharacterName);
+      } else {
+        startNewPage();
+      }
+    }
+  };
+
+  const allScenes = script.acts.flatMap((act) =>
+    act.sequences.flatMap((seq) => seq.scenes),
+  );
+
+  for (const scene of allScenes) {
+    const doc = scene.screenplayBlocks as unknown as TiptapNode;
+    const blocks = Array.isArray(doc?.content) ? doc.content : [];
+
+    for (const block of blocks) {
+      const type = block.type ?? "action";
+      const rawText = extractNodeText(block).trim();
+      if (!rawText) continue;
+
+      if (type === "sceneHeading") {
+        lastCharacterName = "";
+        cursorY -= LINE_HEIGHT;
+        const text = rawText.toUpperCase();
+        const maxWidth = SCREENPLAY_PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT;
+        const lines = wrapText(text, courierBold, FONT_SIZE, maxWidth);
+        ensureSpace(lines.length + 1);
+
+        if (includeSceneNumbers && scene.sceneNumber) {
+          page.drawText(scene.sceneNumber, {
+            x: 54,
+            y: cursorY,
+            size: FONT_SIZE,
+            font: courierBold,
+            color: ink,
+          });
+        }
+
+        for (const line of lines) {
+          page.drawText(line, {
+            x: MARGIN_LEFT,
+            y: cursorY,
+            size: FONT_SIZE,
+            font: courierBold,
+            color: ink,
+          });
+          cursorY -= LINE_HEIGHT;
+        }
+        cursorY -= LINE_HEIGHT * 0.5;
+      } else if (type === "character") {
+        const text = rawText.toUpperCase();
+        lastCharacterName = text.replace(/\s*\(.*\)$/, "");
+        cursorY -= LINE_HEIGHT * 0.75;
+        ensureSpace(2);
+        page.drawText(text, {
+          x: 266, // 3.7" from left
+          y: cursorY,
+          size: FONT_SIZE,
+          font: courier,
+          color: ink,
+        });
+        cursorY -= LINE_HEIGHT;
+      } else if (type === "parenthetical") {
+        const text = rawText.startsWith("(") ? rawText : `(${rawText})`;
+        const lines = wrapText(text, courierOblique, FONT_SIZE, 160);
+        ensureSpace(lines.length, true);
+        for (const line of lines) {
+          page.drawText(line, {
+            x: 223, // 3.1" from left
+            y: cursorY,
+            size: FONT_SIZE,
+            font: courierOblique,
+            color: ink,
+          });
+          cursorY -= LINE_HEIGHT;
+        }
+      } else if (type === "dialogue") {
+        const dialogueLeft = 180; // 2.5" from left
+        const dialogueMaxWidth = SCREENPLAY_PAGE_WIDTH - dialogueLeft - 180;
+        const lines = wrapText(rawText, courier, FONT_SIZE, dialogueMaxWidth);
+        for (const line of lines) {
+          ensureSpace(1, true);
+          page.drawText(line, {
+            x: dialogueLeft,
+            y: cursorY,
+            size: FONT_SIZE,
+            font: courier,
+            color: ink,
+          });
+          cursorY -= LINE_HEIGHT;
+        }
+      } else if (type === "transition") {
+        lastCharacterName = "";
+        const text = rawText.toUpperCase();
+        cursorY -= LINE_HEIGHT * 0.5;
+        ensureSpace(1);
+        const width = courier.widthOfTextAtSize(text, FONT_SIZE);
+        page.drawText(text, {
+          x: SCREENPLAY_PAGE_WIDTH - MARGIN_RIGHT - width,
+          y: cursorY,
+          size: FONT_SIZE,
+          font: courier,
+          color: ink,
+        });
+        cursorY -= LINE_HEIGHT * 1.5;
+      } else {
+        // Action
+        lastCharacterName = "";
+        const maxWidth = SCREENPLAY_PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT;
+        const lines = wrapText(rawText, courier, FONT_SIZE, maxWidth);
+        ensureSpace(lines.length);
+        for (const line of lines) {
+          page.drawText(line, {
+            x: MARGIN_LEFT,
+            y: cursorY,
+            size: FONT_SIZE,
+            font: courier,
+            color: ink,
+          });
+          cursorY -= LINE_HEIGHT;
+        }
+        cursorY -= LINE_HEIGHT * 0.75;
+      }
+    }
+  }
+
+  return pdfDoc.save();
+}

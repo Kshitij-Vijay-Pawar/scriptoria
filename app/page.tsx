@@ -1,67 +1,92 @@
-import Image from "next/image";
+import Link from "next/link";
+import { ArrowRight, BookOpen, Feather, Film, ShieldCheck } from "lucide-react";
+import { Badge, buttonVariants } from "@/components/ui";
+import { cn } from "@/lib/utils";
 
-export default function Home() {
+export default function HomePage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="flex min-h-screen flex-col bg-canvas text-ink-primary">
+      <header className="border-b border-border-subtle bg-elevated/80 backdrop-blur-xs">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+          <Link href="/" className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-md border border-border-subtle bg-surface text-accent-ink">
+              <Feather className="h-4 w-4" />
+            </span>
+            <span className="font-serif text-xl tracking-tight">Scriptoria</span>
+          </Link>
+
+          <nav className="flex items-center gap-3">
+            <Link
+              href="/login"
+              className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              Sign in
+            </Link>
+            <Link
+              href="/register"
+              className={cn(buttonVariants({ variant: "primary", size: "sm" }))}
             >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              Open Studio
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </nav>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+      </header>
+
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-6 py-20 text-center">
+        <Badge variant="seal" className="mb-6">
+          Private-First Screenwriting Studio
+        </Badge>
+        <h1 className="max-w-3xl font-serif text-5xl leading-tight tracking-tight text-ink-primary sm:text-6xl">
+          From imagination to cinema.
+        </h1>
+        <p className="mt-5 max-w-2xl text-base leading-relaxed text-ink-secondary sm:text-lg">
+          Write industry-standard screenplays in an archival Ink-on-Paper studio
+          backed by your Story Bible, visual production assets, and persistent
+          AI memory.
+        </p>
+
+        <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/studio"
+            className={cn(buttonVariants({ variant: "primary", size: "lg" }))}
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            Enter Studio
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/register"
+            className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}
           >
-            Documentation
-          </a>
+            Create Private Account
+          </Link>
+        </div>
+
+        <div className="mt-16 grid w-full grid-cols-1 gap-4 text-left sm:grid-cols-3">
+          <div className="rounded-lg border border-border-subtle bg-elevated p-5">
+            <Film className="h-5 w-5 text-accent-ink" />
+            <h2 className="mt-3 font-serif text-lg">Screenplay Engine</h2>
+            <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+              Courier Prime 12pt formatting, keyboard-first scene cycling,
+              conflict-safe autosave, and print-ready PDF export.
+            </p>
+          </div>
+          <div className="rounded-lg border border-border-subtle bg-elevated p-5">
+            <BookOpen className="h-5 w-5 text-accent-ink" />
+            <h2 className="mt-3 font-serif text-lg">Story Bible &amp; Visuals</h2>
+            <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+              Characters, relationships, locations, moodboards, and storyboards
+              linked directly to your scenes.
+            </p>
+          </div>
+          <div className="rounded-lg border border-border-subtle bg-elevated p-5">
+            <ShieldCheck className="h-5 w-5 text-accent-ink" />
+            <h2 className="mt-3 font-serif text-lg">Private by Default</h2>
+            <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+              Strict per-writer isolation and human-approved canonical AI memory
+              so your story stays yours.
+            </p>
+          </div>
         </div>
       </main>
     </div>

@@ -1,4 +1,9 @@
-// Core Drizzle schema barrel.
-// Domain tables (profiles, projects, scripts, scenes, story bible, assets, memory_entries)
-// are added in Phases 1–6.
-export {};
+export * from "./profiles";
+export * from "./projects";
+export * from "./screenplay";
+export * from "./story-bible";
+export * from "./visuals";
+export * from "./ai";
+export * from "./memory";
+export * from "./byok";
+export * from "./social";
