@@ -61,6 +61,9 @@ export async function listAssets(
       if (row.generationStatus !== "ready") {
         return { ...row, signedUrl: null };
       }
+      if (row.storageKey.startsWith("http://") || row.storageKey.startsWith("https://")) {
+        return { ...row, signedUrl: row.storageKey };
+      }
       try {
         const signedUrl = await getSignedAssetUrl(row.storageKey);
         return { ...row, signedUrl };
