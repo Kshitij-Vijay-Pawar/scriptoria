@@ -4,6 +4,7 @@ import {
   AuthGuardError,
   requireAuth,
   requireProjectAccess,
+  requireProjectRole,
 } from "@/lib/auth/require-auth";
 import { deleteProject, updateProject } from "@/lib/projects/project.service";
 import { updateProjectSchema } from "@/lib/validators/project";
@@ -23,8 +24,12 @@ export async function GET(_request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
-    const project = await requireProjectAccess(projectId, user.id);
-    return NextResponse.json({ project });
+    const { project, role } = await requireProjectRole(
+      projectId,
+      user.id,
+      "commenter",
+    );
+    return NextResponse.json({ project, role });
   } catch (err) {
     if (err instanceof AuthGuardError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -45,7 +50,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
-    await requireProjectAccess(projectId, user.id);
+    await requireProjectAccess(projectId, user.id, "editor");
 
     const body: unknown = await request.json();
     const parsed = updateProjectSchema.safeParse(body);
@@ -83,7 +88,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
-    await requireProjectAccess(projectId, user.id);
+    await requireProjectAccess(projectId, user.id, "owner");
     const deleted = await deleteProject(user.id, projectId);
 
     if (!deleted) {

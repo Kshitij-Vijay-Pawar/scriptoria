@@ -15,15 +15,25 @@ export const LINE_HEIGHT = 12; // 6 lines per inch (industry standard)
 interface TiptapNode {
   type?: string;
   text?: string;
+  attrs?: Record<string, unknown>;
   content?: TiptapNode[];
 }
 
 export interface PdfExportOptions {
   includeTitlePage?: boolean;
   includeSceneNumbers?: boolean;
+  includeNotes?: boolean;
+  includeHeadings?: boolean;
+  includeShots?: boolean;
+  includeTransitions?: boolean;
+  includeParentheticals?: boolean;
 }
 
 function extractNodeText(node: TiptapNode): string {
+  if (node.type === "entityMention") {
+    const label = node.attrs?.label;
+    return typeof label === "string" ? label : "";
+  }
   if (typeof node.text === "string") return node.text;
   if (!Array.isArray(node.content)) return "";
   return node.content.map(extractNodeText).join("");
@@ -58,7 +68,15 @@ export async function generateScreenplayPdf(
   script: ScriptTree,
   options: PdfExportOptions = {},
 ): Promise<Uint8Array> {
-  const { includeTitlePage = true, includeSceneNumbers = false } = options;
+  const {
+    includeTitlePage = true,
+    includeSceneNumbers = false,
+    includeNotes = false,
+    includeHeadings = true,
+    includeShots = true,
+    includeTransitions = true,
+    includeParentheticals = true,
+  } = options;
 
   const pdfDoc = await PDFDocument.create();
   const courier = await pdfDoc.embedFont(StandardFonts.Courier);
@@ -190,10 +208,78 @@ export async function generateScreenplayPdf(
 
     for (const block of blocks) {
       const type = block.type ?? "action";
+      if (type === "note" && !includeNotes) continue;
+      if (
+        (type === "heading1" || type === "heading2" || type === "heading3") &&
+        !includeHeadings
+      ) {
+        continue;
+      }
+      if (type === "shot" && !includeShots) continue;
+      if (type === "transition" && !includeTransitions) continue;
+      if (type === "parenthetical" && !includeParentheticals) continue;
+
       const rawText = extractNodeText(block).trim();
       if (!rawText) continue;
 
-      if (type === "sceneHeading") {
+      if (type === "note") {
+        lastCharacterName = "";
+        const maxWidth = SCREENPLAY_PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT - 16;
+        const lines = wrapText(`// ${rawText}`, courierOblique, 10, maxWidth);
+        ensureSpace(lines.length + 1);
+        for (const line of lines) {
+          page.drawText(line, {
+            x: MARGIN_LEFT + 8,
+            y: cursorY,
+            size: 10,
+            font: courierOblique,
+            color: rgb(0.4, 0.4, 0.38),
+          });
+          cursorY -= LINE_HEIGHT;
+        }
+        cursorY -= LINE_HEIGHT * 0.4;
+      } else if (
+        type === "heading1" ||
+        type === "heading2" ||
+        type === "heading3"
+      ) {
+        lastCharacterName = "";
+        const size = type === "heading1" ? 14 : type === "heading2" ? 13 : 12;
+        const text = type === "heading3" ? rawText.toUpperCase() : rawText;
+        const maxWidth = SCREENPLAY_PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT;
+        const lines = wrapText(text, courierBold, size, maxWidth);
+        cursorY -= LINE_HEIGHT * 0.75;
+        ensureSpace(lines.length + 1);
+        for (const line of lines) {
+          page.drawText(line, {
+            x: MARGIN_LEFT,
+            y: cursorY,
+            size,
+            font: courierBold,
+            color: ink,
+          });
+          cursorY -= LINE_HEIGHT + (size > 12 ? 2 : 0);
+        }
+        cursorY -= LINE_HEIGHT * 0.5;
+      } else if (type === "shot") {
+        lastCharacterName = "";
+        const text = rawText.toUpperCase();
+        const maxWidth = SCREENPLAY_PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT;
+        const lines = wrapText(text, courierBold, FONT_SIZE, maxWidth);
+        cursorY -= LINE_HEIGHT * 0.5;
+        ensureSpace(lines.length + 1);
+        for (const line of lines) {
+          page.drawText(line, {
+            x: MARGIN_LEFT,
+            y: cursorY,
+            size: FONT_SIZE,
+            font: courierBold,
+            color: ink,
+          });
+          cursorY -= LINE_HEIGHT;
+        }
+        cursorY -= LINE_HEIGHT * 0.5;
+      } else if (type === "sceneHeading") {
         lastCharacterName = "";
         cursorY -= LINE_HEIGHT;
         const text = rawText.toUpperCase();

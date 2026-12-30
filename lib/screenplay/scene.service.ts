@@ -1,11 +1,12 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { AuthGuardError } from "@/lib/auth/errors";
+import { requireProjectAccess } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
 import {
-  projects,
   scenes,
   scripts,
+  type ProjectAccessRole,
   type Scene,
 } from "@/lib/db/schema";
 import type {
@@ -19,21 +20,22 @@ import { syncSceneEntityLinks } from "@/lib/story-bible/scene-linking.service";
 export async function requireSceneAccess(
   sceneId: string,
   userId: string,
+  minRole: ProjectAccessRole = "commenter",
 ): Promise<Scene> {
   const rows = await db
-    .select({ scene: scenes })
+    .select({ scene: scenes, projectId: scripts.projectId })
     .from(scenes)
     .innerJoin(scripts, eq(scenes.scriptId, scripts.id))
-    .innerJoin(projects, eq(scripts.projectId, projects.id))
-    .where(and(eq(scenes.id, sceneId), eq(projects.ownerId, userId)))
+    .where(eq(scenes.id, sceneId))
     .limit(1);
 
-  const scene = rows[0]?.scene;
-  if (!scene) {
+  const row = rows[0];
+  if (!row) {
     throw new AuthGuardError("Scene not found", 404);
   }
 
-  return scene;
+  await requireProjectAccess(row.projectId, userId, minRole);
+  return row.scene;
 }
 
 export async function createScene(
@@ -41,7 +43,7 @@ export async function createScene(
   userId: string,
   input: CreateSceneInput,
 ): Promise<Scene> {
-  await requireScriptAccess(scriptId, userId);
+  await requireScriptAccess(scriptId, userId, "editor");
 
   const existing = await db
     .select({ id: scenes.id })
@@ -82,7 +84,7 @@ export async function updateSceneWithLock(
   userId: string,
   input: UpdateSceneInput,
 ): Promise<SceneLockUpdateResult> {
-  await requireSceneAccess(sceneId, userId);
+  await requireSceneAccess(sceneId, userId, "editor");
 
   const [updated] = await db
     .update(scenes)
@@ -121,7 +123,7 @@ export async function reorderScenes(
   userId: string,
   input: ReorderScenesInput,
 ): Promise<Scene[]> {
-  await requireScriptAccess(scriptId, userId);
+  await requireScriptAccess(scriptId, userId, "editor");
 
   const updatedScenes: Scene[] = [];
   for (const item of input.orderedScenes) {
@@ -149,7 +151,7 @@ export async function deleteScene(
   sceneId: string,
   userId: string,
 ): Promise<boolean> {
-  await requireSceneAccess(sceneId, userId);
+  await requireSceneAccess(sceneId, userId, "editor");
 
   const deleted = await db
     .delete(scenes)

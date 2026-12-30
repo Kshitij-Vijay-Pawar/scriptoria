@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798612485864,
+      "tag": "0000_supreme_starbolt",
+      "breakpoints": true
+    }
+  ]
+}

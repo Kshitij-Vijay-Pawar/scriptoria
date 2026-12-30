@@ -4,11 +4,23 @@ import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
 import type {
+  AvatarDisplayMode,
+  EditorVisibilityOptions,
   SaveStatus,
   SceneItem,
   ScreenplayElementType,
   StudioTheme,
 } from "@/lib/screenplay/types";
+
+export const DEFAULT_SHORTCUTS: Record<string, string> = {
+  commandPalette: "Ctrl+K",
+  quickJump: "Ctrl+P",
+  reorderUp: "Alt+Up",
+  reorderDown: "Alt+Down",
+  insertNote: "Ctrl+/",
+  pushCommit: "Ctrl+Shift+P",
+  toggleZenMode: "Ctrl+Shift+Z",
+};
 
 interface EditorState {
   scriptId: string;
@@ -23,20 +35,33 @@ interface EditorState {
   saveStatus: SaveStatus;
   lastSavedAt: string | null;
   theme: StudioTheme;
+  avatarDisplayMode: AvatarDisplayMode;
   focusMode: boolean;
+  typewriterMode: boolean;
+  zenMode: boolean;
+  dailyWordGoal: number;
+  shortcuts: Record<string, string>;
   leftSidebarOpen: boolean;
   rightPanelOpen: boolean;
   shortcutsOpen: boolean;
+  visibility: EditorVisibilityOptions;
 
   setMetadata: (meta: Partial<{ title: string; author: string; logline: string }>) => void;
   setActiveElement: (el: ScreenplayElementType) => void;
   setDocumentMetrics: (scenes: SceneItem[], wordCount: number) => void;
   setSaveState: (status: SaveStatus, version?: number, savedAt?: string) => void;
+  setTheme: (theme: StudioTheme) => void;
   toggleTheme: () => void;
+  setAvatarDisplayMode: (mode: AvatarDisplayMode) => void;
   toggleFocusMode: () => void;
+  toggleTypewriterMode: () => void;
+  toggleZenMode: () => void;
+  setDailyWordGoal: (goal: number) => void;
+  setShortcut: (action: string, binding: string) => void;
   toggleLeftSidebar: () => void;
   toggleRightPanel: () => void;
   setShortcutsOpen: (open: boolean) => void;
+  toggleVisibility: (key: keyof EditorVisibilityOptions) => void;
 }
 
 export const useEditorStore = create<EditorState>()(
@@ -54,10 +79,22 @@ export const useEditorStore = create<EditorState>()(
       saveStatus: "saved",
       lastSavedAt: null,
       theme: "paper",
+      avatarDisplayMode: "inline",
       focusMode: false,
+      typewriterMode: false,
+      zenMode: false,
+      dailyWordGoal: 1000,
+      shortcuts: { ...DEFAULT_SHORTCUTS },
       leftSidebarOpen: true,
       rightPanelOpen: true,
       shortcutsOpen: false,
+      visibility: {
+        showNotes: true,
+        showHeadings: true,
+        showShots: true,
+        showTransitions: true,
+        showParentheticals: true,
+      },
 
       setMetadata: (meta) =>
         set((state) => {
@@ -86,9 +123,21 @@ export const useEditorStore = create<EditorState>()(
           if (savedAt !== undefined) state.lastSavedAt = savedAt;
         }),
 
+      setTheme: (theme) =>
+        set((state) => {
+          state.theme = theme;
+        }),
+
       toggleTheme: () =>
         set((state) => {
-          state.theme = state.theme === "paper" ? "darkroom" : "paper";
+          const order: StudioTheme[] = ["paper", "darkroom", "sepia", "high-contrast"];
+          const nextIdx = (order.indexOf(state.theme) + 1) % order.length;
+          state.theme = order[nextIdx] ?? "paper";
+        }),
+
+      setAvatarDisplayMode: (mode) =>
+        set((state) => {
+          state.avatarDisplayMode = mode;
         }),
 
       toggleFocusMode: () =>
@@ -101,6 +150,30 @@ export const useEditorStore = create<EditorState>()(
             state.leftSidebarOpen = true;
             state.rightPanelOpen = true;
           }
+        }),
+
+      toggleTypewriterMode: () =>
+        set((state) => {
+          state.typewriterMode = !state.typewriterMode;
+        }),
+
+      toggleZenMode: () =>
+        set((state) => {
+          state.zenMode = !state.zenMode;
+          if (state.zenMode) {
+            state.leftSidebarOpen = false;
+            state.rightPanelOpen = false;
+          }
+        }),
+
+      setDailyWordGoal: (goal) =>
+        set((state) => {
+          state.dailyWordGoal = Math.max(100, goal);
+        }),
+
+      setShortcut: (action, binding) =>
+        set((state) => {
+          state.shortcuts[action] = binding;
         }),
 
       toggleLeftSidebar: () =>
@@ -116,6 +189,11 @@ export const useEditorStore = create<EditorState>()(
       setShortcutsOpen: (open) =>
         set((state) => {
           state.shortcutsOpen = open;
+        }),
+
+      toggleVisibility: (key) =>
+        set((state) => {
+          state.visibility[key] = !state.visibility[key];
         }),
     })),
     { name: "scriptoria-editor-store" },

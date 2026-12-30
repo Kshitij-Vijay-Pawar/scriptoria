@@ -15,10 +15,18 @@ export interface AICopilotPanelProps {
 }
 
 const QUICK_ACTIONS: Array<{ type: CopilotActionType; label: string }> = [
-  { type: "continue_scene", label: "Continue Scene" },
-  { type: "polish_dialogue", label: "Polish Dialogue" },
-  { type: "beat_sheet", label: "Beat Sheet" },
-  { type: "scene_critique", label: "Scene Critique" },
+  { type: "continue", label: "Continue" },
+  { type: "rewrite", label: "Rewrite" },
+  { type: "expand", label: "Expand" },
+  { type: "shorten", label: "Shorten" },
+  { type: "improve", label: "Improve" },
+  { type: "translate", label: "Translate" },
+  { type: "alternative", label: "Alternative" },
+  { type: "dialogue", label: "Dialogue" },
+  { type: "emotion", label: "Emotion" },
+  { type: "tension", label: "Tension" },
+  { type: "realism", label: "Realism" },
+  { type: "cinematic", label: "Cinematic" },
 ];
 
 export function AICopilotPanel({

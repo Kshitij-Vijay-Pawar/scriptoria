@@ -1,8 +1,8 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getOptionalUserId } from "@/lib/auth/require-auth";
 import { getLaunchBySlug } from "@/lib/social/launch.service";
-import { LicenseBadge } from "@/features/social/components/license-badge";
+import { ScriptReaderView } from "@/features/social/components/script-reader-view";
 import { Skeleton } from "@/components/ui";
 
 async function LaunchReader({
@@ -11,66 +11,34 @@ async function LaunchReader({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const data = await getLaunchBySlug(slug);
+  const viewerId = await getOptionalUserId();
+  const data = await getLaunchBySlug(slug, viewerId);
   if (!data) notFound();
 
-  const { launch, authorName } = data;
-  const snapshot = launch.publishedSnapshotJson;
+  const {
+    launch,
+    authorId,
+    authorName,
+    authorHandle,
+    authorFollowersCount,
+    stats,
+  } = data;
 
   return (
-    <div className="min-h-screen bg-canvas px-6 py-10 text-ink-primary">
-      <div className="mx-auto max-w-4xl">
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle pb-6">
-          <div>
-            <div className="flex items-center gap-2">
-              <LicenseBadge licenseType={launch.licenseType} />
-              {launch.genre ? (
-                <span className="text-xs text-ink-muted">{launch.genre}</span>
-              ) : null}
-            </div>
-            <h1 className="mt-3 font-serif text-4xl">{launch.title}</h1>
-            <p className="mt-1 text-sm text-ink-secondary">
-              Written by {authorName}
-            </p>
-            {launch.logline ? (
-              <p className="mt-3 max-w-2xl text-sm text-ink-secondary">
-                {launch.logline}
-              </p>
-            ) : null}
-          </div>
-          <Link href="/feed" className="text-xs font-medium text-accent-ink hover:underline">
-            ← Back to Feed
-          </Link>
-        </div>
-
-        <article className="screenplay-sheet mx-auto rounded-xs">
-          {snapshot.scenes.map((scene, idx) => (
-            <div key={idx} className="mb-6">
-              {scene.lines.map((line, lIdx) => (
-                <p
-                  key={lIdx}
-                  className={
-                    line.type === "sceneHeading"
-                      ? "sp-scene-heading"
-                      : line.type === "character"
-                        ? "sp-character"
-                        : line.type === "dialogue"
-                          ? "sp-dialogue"
-                          : line.type === "parenthetical"
-                            ? "sp-parenthetical"
-                            : line.type === "transition"
-                              ? "sp-transition"
-                              : "sp-action"
-                  }
-                >
-                  {line.text}
-                </p>
-              ))}
-            </div>
-          ))}
-        </article>
-      </div>
-    </div>
+    <ScriptReaderView
+      slug={launch.slug}
+      title={launch.title}
+      logline={launch.logline}
+      genre={launch.genre}
+      licenseType={launch.licenseType}
+      publishedAt={String(launch.publishedAt)}
+      snapshot={launch.publishedSnapshotJson}
+      authorId={authorId}
+      authorName={authorName}
+      authorHandle={authorHandle}
+      authorFollowersCount={authorFollowersCount}
+      initialStats={stats}
+    />
   );
 }
 

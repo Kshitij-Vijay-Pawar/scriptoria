@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, BookOpen, Feather, Film, ShieldCheck } from "lucide-react";
+import { ArrowRight, BookOpen, Film, ShieldCheck } from "lucide-react";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { Badge, buttonVariants } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
@@ -9,9 +10,7 @@ export default function HomePage() {
       <header className="border-b border-border-subtle bg-elevated/80 backdrop-blur-xs">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md border border-border-subtle bg-surface text-accent-ink">
-              <Feather className="h-4 w-4" />
-            </span>
+            <BrandLogo className="h-7 w-7 shrink-0" />
             <span className="font-serif text-xl tracking-tight">Scriptoria</span>
           </Link>
 
@@ -55,10 +54,11 @@ export default function HomePage() {
             <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
-            href="/register"
+            href="/feed"
             className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}
           >
-            Create Private Account
+            <BookOpen className="h-4 w-4" />
+            Read Published Scripts
           </Link>
         </div>
 

@@ -1,7 +1,9 @@
 import {
   index,
+  integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -45,6 +47,7 @@ export const scriptLaunches = pgTable(
     publishedSnapshotJson: jsonb("published_snapshot_json")
       .$type<PublishedScriptSnapshot>()
       .notNull(),
+    viewCount: integer("view_count").notNull().default(0),
     publishedAt: timestamp("published_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -91,6 +94,69 @@ export const postEngagements = pgTable(
   (table) => [index("post_engagements_post_id_idx").on(table.postId)],
 );
 
+export const launchEngagements = pgTable(
+  "launch_engagements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    launchId: uuid("launch_id")
+      .notNull()
+      .references(() => scriptLaunches.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    engagementType: text("engagement_type")
+      .$type<"like" | "bookmark">()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("launch_engagements_launch_id_idx").on(table.launchId),
+    index("launch_engagements_user_id_idx").on(table.userId),
+  ],
+);
+
+export const launchComments = pgTable(
+  "launch_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    launchId: uuid("launch_id")
+      .notNull()
+      .references(() => scriptLaunches.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("launch_comments_launch_id_idx").on(table.launchId)],
+);
+
+export const userFollows = pgTable(
+  "user_follows",
+  {
+    followerId: uuid("follower_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    followingId: uuid("following_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.followerId, table.followingId] }),
+    index("user_follows_following_id_idx").on(table.followingId),
+  ],
+);
+
 export type ScriptLaunch = typeof scriptLaunches.$inferSelect;
 export type FeedPost = typeof feedPosts.$inferSelect;
 export type PostEngagement = typeof postEngagements.$inferSelect;
+export type LaunchEngagement = typeof launchEngagements.$inferSelect;
+export type LaunchComment = typeof launchComments.$inferSelect;
+export type UserFollow = typeof userFollows.$inferSelect;

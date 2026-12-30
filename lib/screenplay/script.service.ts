@@ -1,20 +1,23 @@
 import "server-only";
 import { and, asc, eq } from "drizzle-orm";
 import { AuthGuardError } from "@/lib/auth/errors";
+import { requireProjectAccess } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
 import {
   acts,
-  projects,
   scenes,
   scripts,
   sequences,
   type Act,
+  type ProjectAccessRole,
   type Scene,
   type Script,
   type Sequence,
 } from "@/lib/db/schema";
 import type {
+  CreateActInput,
   CreateScriptInput,
+  CreateSequenceInput,
   UpdateScriptInput,
 } from "@/lib/validators/screenplay";
 
@@ -136,19 +139,19 @@ export async function createScript(
 export async function requireScriptAccess(
   scriptId: string,
   userId: string,
+  minRole: ProjectAccessRole = "commenter",
 ): Promise<Script> {
-  const rows = await db
-    .select({ script: scripts })
+  const [script] = await db
+    .select()
     .from(scripts)
-    .innerJoin(projects, eq(scripts.projectId, projects.id))
-    .where(and(eq(scripts.id, scriptId), eq(projects.ownerId, userId)))
+    .where(eq(scripts.id, scriptId))
     .limit(1);
 
-  const script = rows[0]?.script;
   if (!script) {
     throw new AuthGuardError("Script not found", 404);
   }
 
+  await requireProjectAccess(script.projectId, userId, minRole);
   return script;
 }
 
@@ -216,7 +219,7 @@ export async function updateScriptMetadata(
   userId: string,
   input: UpdateScriptInput,
 ): Promise<Script> {
-  await requireScriptAccess(scriptId, userId);
+  await requireScriptAccess(scriptId, userId, "editor");
 
   const [updated] = await db
     .update(scripts)
@@ -232,4 +235,95 @@ export async function updateScriptMetadata(
   }
 
   return updated;
+}
+
+function toRoman(num: number): string {
+  const numerals: Array<[number, string]> = [
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"],
+  ];
+  let n = num;
+  let result = "";
+  for (const [value, symbol] of numerals) {
+    while (n >= value) {
+      result += symbol;
+      n -= value;
+    }
+  }
+  return result || String(num);
+}
+
+export async function createAct(
+  scriptId: string,
+  userId: string,
+  input: CreateActInput,
+): Promise<Act> {
+  await requireScriptAccess(scriptId, userId, "editor");
+
+  const existing = await db
+    .select({ id: acts.id })
+    .from(acts)
+    .where(eq(acts.scriptId, scriptId));
+
+  const nextOrderIndex = existing.length;
+  const title = input.title?.trim() || `Act ${toRoman(nextOrderIndex + 1)}`;
+
+  const [created] = await db
+    .insert(acts)
+    .values({
+      scriptId,
+      title,
+      orderIndex: nextOrderIndex,
+    })
+    .returning();
+
+  if (!created) {
+    throw new Error("Failed to create act");
+  }
+
+  return created;
+}
+
+export async function createSequence(
+  scriptId: string,
+  userId: string,
+  input: CreateSequenceInput,
+): Promise<Sequence> {
+  await requireScriptAccess(scriptId, userId, "editor");
+
+  const [act] = await db
+    .select({ id: acts.id })
+    .from(acts)
+    .where(and(eq(acts.id, input.actId), eq(acts.scriptId, scriptId)))
+    .limit(1);
+
+  if (!act) {
+    throw new AuthGuardError("Act not found", 404);
+  }
+
+  const existing = await db
+    .select({ id: sequences.id })
+    .from(sequences)
+    .where(eq(sequences.actId, input.actId));
+
+  const nextOrderIndex = existing.length;
+  const title = input.title?.trim() || `Sequence ${nextOrderIndex + 1}`;
+
+  const [created] = await db
+    .insert(sequences)
+    .values({
+      actId: input.actId,
+      title,
+      orderIndex: nextOrderIndex,
+    })
+    .returning();
+
+  if (!created) {
+    throw new Error("Failed to create sequence");
+  }
+
+  return created;
 }

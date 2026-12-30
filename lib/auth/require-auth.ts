@@ -2,7 +2,14 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/lib/db";
-import { profiles, projects, type Profile, type Project } from "@/lib/db/schema";
+import {
+  profiles,
+  projectCollaborators,
+  projects,
+  type Profile,
+  type Project,
+  type ProjectAccessRole,
+} from "@/lib/db/schema";
 import { AuthGuardError } from "./errors";
 
 export { AuthGuardError };
@@ -72,22 +79,91 @@ export async function requireAuth(): Promise<AuthenticatedContext> {
 }
 
 /**
- * Verifies that `projectId` exists and is owned by `userId`.
- * Returns 404 when not found or not owned to avoid leaking project existence.
+ * Returns the authenticated user's ID if signed in, or null for anonymous visitors.
  */
-export async function requireProjectAccess(
+export async function getOptionalUserId(): Promise<string | null> {
+  try {
+    const result = await auth.getSession();
+    return result?.data?.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const ROLE_RANK: Record<ProjectAccessRole, number> = {
+  commenter: 1,
+  editor: 2,
+  owner: 3,
+};
+
+export interface ProjectAccessContext {
+  project: Project;
+  role: ProjectAccessRole;
+}
+
+/**
+ * Resolves a user's access to `projectId` (owner or accepted collaborator).
+ * Throws 404 if not found or no access, and 403 if role < `minRole`.
+ */
+export async function requireProjectRole(
   projectId: string,
   userId: string,
-): Promise<Project> {
+  minRole: ProjectAccessRole = "commenter",
+): Promise<ProjectAccessContext> {
   const [project] = await db
     .select()
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, userId)))
+    .where(eq(projects.id, projectId))
     .limit(1);
 
   if (!project) {
     throw new AuthGuardError("Project not found", 404);
   }
 
+  let role: ProjectAccessRole | null = null;
+  if (project.ownerId === userId) {
+    role = "owner";
+  } else {
+    const [collab] = await db
+      .select({ role: projectCollaborators.role })
+      .from(projectCollaborators)
+      .where(
+        and(
+          eq(projectCollaborators.projectId, projectId),
+          eq(projectCollaborators.userId, userId),
+          eq(projectCollaborators.status, "accepted"),
+        ),
+      )
+      .limit(1);
+    if (collab) {
+      role = collab.role;
+    }
+  }
+
+  if (!role) {
+    throw new AuthGuardError("Project not found", 404);
+  }
+
+  if (ROLE_RANK[role] < ROLE_RANK[minRole]) {
+    throw new AuthGuardError(
+      minRole === "owner"
+        ? "Only the story owner can perform this action"
+        : "Read-only collaborators cannot modify this story",
+      403,
+    );
+  }
+
+  return { project, role };
+}
+
+/**
+ * Verifies that `projectId` exists and is accessible by `userId` (owner or accepted collaborator).
+ */
+export async function requireProjectAccess(
+  projectId: string,
+  userId: string,
+  minRole: ProjectAccessRole = "commenter",
+): Promise<Project> {
+  const { project } = await requireProjectRole(projectId, userId, minRole);
   return project;
 }

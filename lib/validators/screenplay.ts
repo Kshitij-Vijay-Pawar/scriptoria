@@ -15,6 +15,15 @@ export const updateScriptSchema = z.object({
   draftNumber: z.number().int().min(1).optional(),
 });
 
+export const createActSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+});
+
+export const createSequenceSchema = z.object({
+  actId: z.string().uuid(),
+  title: z.string().trim().min(1).max(120).optional(),
+});
+
 export const createSceneSchema = z.object({
   actId: z.string().uuid(),
   sequenceId: z.string().uuid(),
@@ -54,10 +63,17 @@ export const exportPdfSchema = z.object({
   scriptId: z.string().uuid(),
   includeTitlePage: z.boolean().default(true),
   includeSceneNumbers: z.boolean().default(false),
+  includeNotes: z.boolean().default(false),
+  includeHeadings: z.boolean().default(true),
+  includeShots: z.boolean().default(true),
+  includeTransitions: z.boolean().default(true),
+  includeParentheticals: z.boolean().default(true),
 });
 
 export type CreateScriptInput = z.infer<typeof createScriptSchema>;
 export type UpdateScriptInput = z.infer<typeof updateScriptSchema>;
+export type CreateActInput = z.infer<typeof createActSchema>;
+export type CreateSequenceInput = z.infer<typeof createSequenceSchema>;
 export type CreateSceneInput = z.infer<typeof createSceneSchema>;
 export type UpdateSceneInput = z.infer<typeof updateSceneSchema>;
 export type ReorderScenesInput = z.infer<typeof reorderScenesSchema>;

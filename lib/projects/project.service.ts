@@ -1,18 +1,52 @@
 import "server-only";
-import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { projects, type Project } from "@/lib/db/schema";
+import {
+  projectCollaborators,
+  projects,
+  type Project,
+  type ProjectAccessRole,
+} from "@/lib/db/schema";
+import { requireProjectAccess } from "@/lib/auth/require-auth";
 import type {
   CreateProjectInput,
   ListProjectsQuery,
   UpdateProjectInput,
 } from "@/lib/validators/project";
 
+export type ProjectWithRole = Project & {
+  accessRole: ProjectAccessRole;
+};
+
 export async function listProjects(
-  ownerId: string,
+  userId: string,
   query: ListProjectsQuery = {},
-): Promise<Project[]> {
-  const conditions = [eq(projects.ownerId, ownerId)];
+): Promise<ProjectWithRole[]> {
+  const collabRows = await db
+    .select({
+      projectId: projectCollaborators.projectId,
+      role: projectCollaborators.role,
+    })
+    .from(projectCollaborators)
+    .where(
+      and(
+        eq(projectCollaborators.userId, userId),
+        eq(projectCollaborators.status, "accepted"),
+      ),
+    );
+
+  const collabRoleByProject = new Map<string, ProjectAccessRole>();
+  for (const row of collabRows) {
+    collabRoleByProject.set(row.projectId, row.role);
+  }
+  const sharedIds = Array.from(collabRoleByProject.keys());
+
+  const accessCond =
+    sharedIds.length > 0
+      ? or(eq(projects.ownerId, userId), inArray(projects.id, sharedIds))
+      : eq(projects.ownerId, userId);
+
+  const conditions = [accessCond!];
 
   if (query.status) {
     conditions.push(eq(projects.status, query.status));
@@ -30,11 +64,19 @@ export async function listProjects(
     }
   }
 
-  return db
+  const rows = await db
     .select()
     .from(projects)
     .where(and(...conditions))
     .orderBy(desc(projects.updatedAt));
+
+  return rows.map((p) => ({
+    ...p,
+    accessRole:
+      p.ownerId === userId
+        ? "owner"
+        : (collabRoleByProject.get(p.id) ?? "commenter"),
+  }));
 }
 
 export async function createProject(
@@ -61,30 +103,29 @@ export async function createProject(
 }
 
 export async function getProjectById(
-  ownerId: string,
+  userId: string,
   projectId: string,
 ): Promise<Project | null> {
-  const [project] = await db
-    .select()
-    .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, ownerId)))
-    .limit(1);
-
-  return project ?? null;
+  try {
+    return await requireProjectAccess(projectId, userId, "commenter");
+  } catch {
+    return null;
+  }
 }
 
 export async function updateProject(
-  ownerId: string,
+  userId: string,
   projectId: string,
   input: UpdateProjectInput,
 ): Promise<Project | null> {
+  await requireProjectAccess(projectId, userId, "editor");
   const [updated] = await db
     .update(projects)
     .set({
       ...input,
       updatedAt: new Date(),
     })
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, ownerId)))
+    .where(eq(projects.id, projectId))
     .returning();
 
   return updated ?? null;

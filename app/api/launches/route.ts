@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { AuthGuardError } from "@/lib/auth/errors";
-import { requireAuth, requireProjectAccess } from "@/lib/auth/require-auth";
+import {
+  getOptionalUserId,
+  requireAuth,
+  requireProjectAccess,
+} from "@/lib/auth/require-auth";
 import {
   listRecentLaunches,
   publishScriptLaunch,
@@ -9,7 +13,8 @@ import { publishLaunchSchema } from "@/lib/validators/v2";
 
 export async function GET() {
   try {
-    const launches = await listRecentLaunches(20);
+    const viewerId = await getOptionalUserId();
+    const launches = await listRecentLaunches(30, viewerId);
     return NextResponse.json({ launches });
   } catch {
     return NextResponse.json(

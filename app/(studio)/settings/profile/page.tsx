@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Profile } from "@/lib/db/schema";
+import type { AvatarDisplayMode } from "@/lib/screenplay/types";
 import { Button, Input, Skeleton } from "@/components/ui";
 import { useEditorStore } from "@/stores/use-editor-store";
 
@@ -10,6 +11,10 @@ function ProfileForm({ profile }: { profile: Profile }) {
   const queryClient = useQueryClient();
   const currentTheme = useEditorStore((state) => state.theme);
   const toggleTheme = useEditorStore((state) => state.toggleTheme);
+  const avatarDisplayMode = useEditorStore((state) => state.avatarDisplayMode);
+  const setAvatarDisplayMode = useEditorStore(
+    (state) => state.setAvatarDisplayMode,
+  );
 
   const [displayName, setDisplayName] = React.useState(profile.displayName);
   const [avatarUrl, setAvatarUrl] = React.useState(profile.avatarUrl ?? "");
@@ -114,6 +119,28 @@ function ProfileForm({ profile }: { profile: Profile }) {
         >
           <option value="ink-on-paper">Ink on Paper (Light)</option>
           <option value="darkroom">Darkroom (Warm Obsidian)</option>
+        </select>
+      </div>
+
+      <div>
+        <label
+          htmlFor="profile-avatar-display"
+          className="mb-1.5 block text-xs font-medium text-ink-secondary"
+        >
+          Writing Studio — Character &amp; Location Avatars
+        </label>
+        <select
+          id="profile-avatar-display"
+          value={avatarDisplayMode}
+          onChange={(e) =>
+            setAvatarDisplayMode(e.target.value as AvatarDisplayMode)
+          }
+          className="flex h-9 w-full rounded-md border border-border-strong bg-elevated px-3 py-1.5 text-sm text-ink-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+        >
+          <option value="inline">Inline mentions, character cues &amp; headings (Circular)</option>
+          <option value="cues">Beside character cues &amp; scene headings only</option>
+          <option value="hover-only">Hover inspector card only</option>
+          <option value="hidden">Hidden in Writing Studio</option>
         </select>
       </div>
 

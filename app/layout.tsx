@@ -39,7 +39,12 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Scriptoria — From imagination to cinema",
   description:
-    "Private-first, AI-powered screenplay writing and pre-production studio.",
+    "Private-first, AI-powered screenplay writing and story publishing studio.",
+  icons: {
+    icon: "/logo.svg",
+    shortcut: "/logo.svg",
+    apple: "/logo.svg",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -22,6 +22,11 @@ export async function POST(request: Request) {
     const pdfBytes = await generateScreenplayPdf(script, {
       includeTitlePage: parsed.data.includeTitlePage,
       includeSceneNumbers: parsed.data.includeSceneNumbers,
+      includeNotes: parsed.data.includeNotes,
+      includeHeadings: parsed.data.includeHeadings,
+      includeShots: parsed.data.includeShots,
+      includeTransitions: parsed.data.includeTransitions,
+      includeParentheticals: parsed.data.includeParentheticals,
     });
 
     const safeFileName = script.title

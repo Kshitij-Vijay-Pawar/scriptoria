@@ -13,6 +13,30 @@ const ACTION_INSTRUCTIONS: Record<CopilotActionType, string> = {
     "Provide constructive, specific editorial notes on pacing, dramatic conflict, visual storytelling, and character motivation.",
   chat:
     "Assist the screenwriter concisely and specifically using only the provided story context.",
+  continue:
+    "Continue writing seamlessly from the current beat in standard screenplay format while matching tone, pacing, and character voices.",
+  rewrite:
+    "Rewrite the selected excerpt with fresh phrasing and stronger dramatic clarity while preserving core plot beats.",
+  expand:
+    "Expand the selected beat with richer visual action, subtext, and sensory detail without padding.",
+  shorten:
+    "Tighten and compress the selected beat to maximize economy and impact without losing essential story information.",
+  improve:
+    "Elevate the craft, rhythm, and visual specificity of the selected excerpt while keeping the writer's voice intact.",
+  translate:
+    "Translate the selected excerpt accurately while preserving screenplay formatting, cultural nuance, and character register.",
+  alternative:
+    "Offer a bold, distinct alternative take on this beat that explores a different dramatic angle.",
+  dialogue:
+    "Sharpen the dialogue for subtext, natural cadence, and unmistakable character voice differentiation.",
+  emotion:
+    "Deepen the emotional resonance and vulnerability of the moment through behavior, subtext, and visual cues.",
+  tension:
+    "Heighten dramatic tension, stakes, and suspense through pacing, withheld information, and sharper conflict.",
+  realism:
+    "Ground the beat in authentic, lived-in human behavior, practical detail, and believable dialogue.",
+  cinematic:
+    "Make the action lines more visual, filmic, and camera-ready — show rather than tell.",
 };
 
 export function buildCopilotPrompts(params: {

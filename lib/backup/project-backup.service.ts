@@ -19,8 +19,8 @@ import {
 } from "@/lib/db/schema";
 
 export const projectBackupSchema = z.object({
-  schemaVersion: z.literal(1),
-  exportedAt: z.string(),
+  schemaVersion: z.literal(1).default(1),
+  exportedAt: z.string().optional(),
   project: z.object({
     title: z.string().min(1).max(160),
     logline: z.string().nullable().optional(),
@@ -280,7 +280,7 @@ export async function restoreProjectBackup(
     .insert(projects)
     .values({
       ownerId,
-      title: `${archive.project.title} (Restored)`,
+      title: archive.project.title,
       logline: archive.project.logline ?? null,
       genre: archive.project.genre ?? null,
       format: archive.project.format,

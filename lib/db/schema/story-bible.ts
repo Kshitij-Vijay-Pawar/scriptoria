@@ -30,6 +30,27 @@ export const characters = pgTable(
     traits: jsonb("traits").$type<string[]>().notNull().default([]),
     arc: text("arc"),
     voiceNotes: text("voice_notes"),
+    motivation: text("motivation"),
+    goals: text("goals"),
+    fears: text("fears"),
+    strengths: text("strengths"),
+    weaknesses: text("weaknesses"),
+    secrets: text("secrets"),
+    dialogueStyle: text("dialogue_style"),
+    introSceneId: uuid("intro_scene_id"),
+    finalSceneId: uuid("final_scene_id"),
+    visualStudioJson: jsonb("visual_studio_json")
+      .$type<{
+        canonicalAssetId?: string | null;
+        views?: { front?: string; side?: string; back?: string };
+        expressions?: string[];
+        costumes?: string[];
+        hairstyles?: string[];
+        ageVariations?: string[];
+        accessories?: string[];
+      }>()
+      .notNull()
+      .default({}),
     portraitAssetId: uuid("portrait_asset_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

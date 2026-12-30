@@ -1,9 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Film, Plus, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Film, Mail, Plus, Search, Upload, X } from "lucide-react";
 import type { Project } from "@/lib/db/schema";
 import {
+  Badge,
   Button,
   EmptyState,
   Input,
@@ -17,13 +20,77 @@ import {
   useDeleteProject,
   useProjects,
 } from "../hooks/use-projects";
-import { CreateProjectModal } from "./create-project-modal";
+import {
+  CreateProjectModal,
+  type CreateProjectMode,
+} from "./create-project-modal";
 import { ProjectCard } from "./project-card";
 
+interface PendingInviteItem {
+  id: string;
+  inviteToken: string;
+  projectId: string;
+  projectTitle: string;
+  role: "commenter" | "editor";
+  inviterName: string;
+  inviterEmail: string;
+}
+
 export function ProjectDashboard() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const [status, setStatus] = React.useState<"active" | "archived">("active");
   const [search, setSearch] = React.useState("");
   const [createOpen, setCreateOpen] = React.useState(false);
+  const [createMode, setCreateMode] = React.useState<CreateProjectMode>("blank");
+
+  const { data: pendingInvites = [] } = useQuery({
+    queryKey: ["pending-invites"],
+    queryFn: async (): Promise<PendingInviteItem[]> => {
+      const res = await fetch("/api/invites");
+      if (!res.ok) return [];
+      const body = (await res.json()) as { invites: PendingInviteItem[] };
+      return body.invites;
+    },
+  });
+
+  const respondInviteMutation = useMutation({
+    mutationFn: async ({
+      token,
+      action,
+    }: {
+      token: string;
+      action: "accept" | "decline";
+    }) => {
+      const res = await fetch(`/api/invites/${encodeURIComponent(token)}/respond`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) throw new Error("Failed to respond to invite");
+      return (await res.json()) as {
+        status: string;
+        projectId: string;
+        role: "commenter" | "editor";
+      };
+    },
+    onSuccess: (data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ["pending-invites"] });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      if (variables.action === "accept") {
+        router.push(
+          data.role === "commenter"
+            ? `/studio/${data.projectId}/review`
+            : `/studio/${data.projectId}/write`,
+        );
+      }
+    },
+  });
+
+  function openProjectModal(mode: CreateProjectMode) {
+    setCreateMode(mode);
+    setCreateOpen(true);
+  }
 
   const { data: projects, isLoading, error } = useProjects({
     status,
@@ -59,11 +126,85 @@ export function ProjectDashboard() {
           </p>
         </div>
 
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
-          New Project
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => openProjectModal("import")}
+          >
+            <Upload className="h-4 w-4" />
+            Import JSON
+          </Button>
+          <Button onClick={() => openProjectModal("blank")}>
+            <Plus className="h-4 w-4" />
+            Blank Project
+          </Button>
+        </div>
       </div>
+
+      {pendingInvites.length > 0 ? (
+        <section className="mt-6 rounded-lg border border-accent-ink/30 bg-elevated p-4">
+          <div className="flex items-center gap-2">
+            <Mail className="h-4 w-4 text-accent-ink" />
+            <h2 className="font-serif text-base text-ink-primary">
+              Collaboration Invites ({pendingInvites.length})
+            </h2>
+          </div>
+          <div className="mt-3 space-y-2">
+            {pendingInvites.map((invite) => (
+              <div
+                key={invite.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border-subtle bg-surface px-3.5 py-2.5"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-sm text-ink-primary">
+                      {invite.projectTitle}
+                    </span>
+                    <Badge variant={invite.role === "editor" ? "success" : "seal"}>
+                      {invite.role === "editor"
+                        ? "Read & Update"
+                        : "Read Only (Can Leave Notes)"}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    Invited by {invite.inviterName} ({invite.inviterEmail})
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={respondInviteMutation.isPending}
+                    onClick={() =>
+                      respondInviteMutation.mutate({
+                        token: invite.inviteToken,
+                        action: "decline",
+                      })
+                    }
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Decline
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={respondInviteMutation.isPending}
+                    onClick={() =>
+                      respondInviteMutation.mutate({
+                        token: invite.inviteToken,
+                        action: "accept",
+                      })
+                    }
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Accept Invite
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs
@@ -125,10 +266,19 @@ export function ProjectDashboard() {
             }
             action={
               status === "active" ? (
-                <Button onClick={() => setCreateOpen(true)}>
-                  <Plus className="h-4 w-4" />
-                  Create Project
-                </Button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Button onClick={() => openProjectModal("blank")}>
+                    <Plus className="h-4 w-4" />
+                    Blank Project
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => openProjectModal("import")}
+                  >
+                    <Upload className="h-4 w-4" />
+                    Import JSON
+                  </Button>
+                </div>
               ) : undefined
             }
           />
@@ -147,7 +297,11 @@ export function ProjectDashboard() {
         )}
       </div>
 
-      <CreateProjectModal open={createOpen} onOpenChange={setCreateOpen} />
+      <CreateProjectModal
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        initialMode={createMode}
+      />
     </div>
   );
 }

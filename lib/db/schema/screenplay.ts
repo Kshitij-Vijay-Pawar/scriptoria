@@ -82,7 +82,28 @@ export const scenes = pgTable(
     orderIndex: integer("order_index").notNull().default(0),
     sceneNumber: text("scene_number"),
     heading: text("heading").notNull().default("INT. UNTITLED - DAY"),
+    customTitle: text("custom_title"),
+    timeOfDay: text("time_of_day"),
     synopsis: text("synopsis"),
+    objective: text("objective"),
+    conflict: text("conflict"),
+    emotionalTone: text("emotional_tone"),
+    storyPurpose: text("story_purpose"),
+    importance: text("importance")
+      .$type<"critical" | "supporting" | "optional">()
+      .notNull()
+      .default("supporting"),
+    estimatedDurationSec: integer("estimated_duration_sec"),
+    status: text("status")
+      .$type<"draft" | "review" | "final">()
+      .notNull()
+      .default("draft"),
+    sceneNotes: text("scene_notes"),
+    soundMusicNotes: text("sound_music_notes"),
+    attachmentsJson: jsonb("attachments_json")
+      .$type<Array<{ id: string; label: string; url: string }>>()
+      .notNull()
+      .default([]),
     screenplayBlocks: jsonb("screenplay_blocks")
       .$type<ScreenplayBlockJson>()
       .notNull(),

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Feather } from "lucide-react";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 export default function AuthLayout({
   children,
@@ -12,16 +12,14 @@ export default function AuthLayout({
         href="/"
         className="mb-8 flex items-center gap-2.5 text-ink-primary transition-opacity hover:opacity-80"
       >
-        <span className="flex h-9 w-9 items-center justify-center rounded-md border border-border-subtle bg-elevated text-accent-ink shadow-xs">
-          <Feather className="h-4 w-4" />
-        </span>
+        <BrandLogo className="h-8 w-8 shrink-0" />
         <span className="font-serif text-2xl tracking-tight">Scriptoria</span>
       </Link>
       <div className="w-full max-w-md rounded-lg border border-border-subtle bg-elevated p-8 shadow-sm">
         {children}
       </div>
       <p className="mt-6 text-xs text-ink-muted">
-        Private-first screenwriting &amp; pre-production studio
+        Private-first screenwriting &amp; story publishing studio
       </p>
     </div>
   );

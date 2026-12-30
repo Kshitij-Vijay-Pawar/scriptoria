@@ -1,11 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Project } from "@/lib/db/schema";
+import type { Project, ProjectAccessRole } from "@/lib/db/schema";
 import type {
   CreateProjectInput,
   UpdateProjectInput,
 } from "@/lib/validators/project";
+
+export type ProjectListItem = Project & {
+  accessRole?: ProjectAccessRole;
+};
 
 export interface ProjectListFilters {
   search?: string;
@@ -38,7 +42,7 @@ export function useProjects(filters: ProjectListFilters = {}) {
   return useQuery({
     queryKey: ["projects", filters],
     queryFn: async () => {
-      const data = await fetchJson<{ projects: Project[] }>(
+      const data = await fetchJson<{ projects: ProjectListItem[] }>(
         `/api/projects${qs ? `?${qs}` : ""}`,
       );
       return data.projects;
@@ -98,6 +102,25 @@ export function useDeleteProject() {
       await fetchJson<{ deleted: boolean }>(`/api/projects/${projectId}`, {
         method: "DELETE",
       });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+    },
+  });
+}
+
+export function useImportProjectJson() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (archive: unknown) => {
+      const data = await fetchJson<{
+        project: { projectId: string; title: string };
+      }>("/api/projects/restore", {
+        method: "POST",
+        body: JSON.stringify(archive),
+      });
+      return data.project;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["projects"] });

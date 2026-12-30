@@ -6,7 +6,22 @@ export type ScreenplayElementType =
   | "character"
   | "dialogue"
   | "parenthetical"
-  | "transition";
+  | "transition"
+  | "shot"
+  | "note"
+  | "heading1"
+  | "heading2"
+  | "heading3";
+
+export interface EditorVisibilityOptions {
+  showNotes: boolean;
+  showHeadings: boolean;
+  showShots: boolean;
+  showTransitions: boolean;
+  showParentheticals: boolean;
+}
+
+export type AvatarDisplayMode = "inline" | "cues" | "hover-only" | "hidden";
 
 export type SaveStatus =
   | "saved"
@@ -16,7 +31,7 @@ export type SaveStatus =
   | "conflict"
   | "error";
 
-export type StudioTheme = "paper" | "darkroom";
+export type StudioTheme = "paper" | "darkroom" | "sepia" | "high-contrast";
 
 export interface SceneItem {
   index: number;
@@ -74,78 +89,34 @@ export const ELEMENT_LABELS: Record<
     shortcut: "Ctrl+6",
     placeholder: "CUT TO:",
   },
-};
-
-export const SAMPLE_SHORT_FILM: JSONContent = {
-  type: "doc",
-  content: [
-    {
-      type: "sceneHeading",
-      content: [{ type: "text", text: "INT. ROXY THEATER - PROJECTION BOOTH - NIGHT" }],
-    },
-    {
-      type: "action",
-      content: [
-        {
-          type: "text",
-          text: "Dust motes drift through a trembling cone of silver light. The rhythmic CLACK-CLACK of a 35mm projector fills the cramped booth.",
-        },
-      ],
-    },
-    {
-      type: "action",
-      content: [
-        {
-          type: "text",
-          text: "ARJUN (60s), ink-stained fingers, eyes sharp behind thick spectacles, threads a final reel with practiced grace.",
-        },
-      ],
-    },
-    {
-      type: "character",
-      content: [{ type: "text", text: "MAYA (O.S.)" }],
-    },
-    {
-      type: "dialogue",
-      content: [{ type: "text", text: "They already took the marquee down, Dad. Nobody is coming." }],
-    },
-    {
-      type: "action",
-      content: [
-        {
-          type: "text",
-          text: "Arjun doesn't look away from the sprockets. He flips the carbon-arc switch. The lamp HUMS to life.",
-        },
-      ],
-    },
-    {
-      type: "character",
-      content: [{ type: "text", text: "ARJUN" }],
-    },
-    {
-      type: "parenthetical",
-      content: [{ type: "text", text: "(softly)" }],
-    },
-    {
-      type: "dialogue",
-      content: [{ type: "text", text: "A film doesn't need a crowd to be alive. It only needs a dark room and one pair of eyes." }],
-    },
-    {
-      type: "transition",
-      content: [{ type: "text", text: "CUT TO:" }],
-    },
-    {
-      type: "sceneHeading",
-      content: [{ type: "text", text: "INT. ROXY THEATER - AUDITORIUM - CONTINUOUS" }],
-    },
-    {
-      type: "action",
-      content: [
-        {
-          type: "text",
-          text: "Two hundred empty velvet seats. In the very last row, MAYA (28) sits alone, holding a folded demolition notice. The screen flickers—and illuminates her face.",
-        },
-      ],
-    },
-  ],
+  shot: {
+    label: "Shot",
+    short: "Shot",
+    shortcut: "Ctrl+7",
+    placeholder: "CLOSE ON - OBJECT",
+  },
+  note: {
+    label: "Writer Note",
+    short: "Note",
+    shortcut: "//",
+    placeholder: "Private note (// comment)...",
+  },
+  heading1: {
+    label: "Heading 1",
+    short: "H1",
+    shortcut: "#",
+    placeholder: "Heading 1...",
+  },
+  heading2: {
+    label: "Heading 2",
+    short: "H2",
+    shortcut: "##",
+    placeholder: "Heading 2...",
+  },
+  heading3: {
+    label: "Heading 3",
+    short: "H3",
+    shortcut: "###",
+    placeholder: "Heading 3...",
+  },
 };
