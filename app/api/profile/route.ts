@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { AuthGuardError, requireAuth } from "@/lib/auth/require-auth";
-import { updateProfile } from "@/lib/projects/profile.service";
+import {
+  getUserFollowLists,
+  updateProfile,
+} from "@/lib/projects/profile.service";
 import { updateProfileSchema } from "@/lib/validators/profile";
 
 export async function GET() {
   try {
-    const { profile } = await requireAuth();
-    return NextResponse.json({ profile });
+    const { user, profile } = await requireAuth();
+    const { followers, following } = await getUserFollowLists(user.id);
+    return NextResponse.json({ profile, followers, following });
   } catch (err) {
     if (err instanceof AuthGuardError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

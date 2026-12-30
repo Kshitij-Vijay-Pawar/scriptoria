@@ -132,7 +132,7 @@ export default function OpenGraphImage() {
         >
           <span>Write • Collaborate • Publish</span>
           <span style={{ color: "#1e3a5f", fontWeight: 600 }}>
-            scriptoria.app
+            scriptoria-weld.vercel.app
           </span>
         </div>
       </div>

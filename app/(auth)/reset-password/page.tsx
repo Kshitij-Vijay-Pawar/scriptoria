@@ -11,6 +11,7 @@ function ResetPasswordForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
+  const urlError = searchParams.get("error");
 
   const [newPassword, setNewPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
@@ -79,9 +80,13 @@ function ResetPasswordForm() {
             Your password has been reset. Redirecting you to sign in...
           </p>
         </div>
-      ) : !token ? (
+      ) : !token || urlError ? (
         <div className="mt-6 rounded-md border border-status-danger/30 bg-status-danger/10 p-4 text-xs text-status-danger">
-          <p>This password reset link is missing a valid token or has expired.</p>
+          <p>
+            {urlError === "INVALID_TOKEN"
+              ? "This password reset link is invalid, expired, or has already been used."
+              : "This password reset link is missing a valid token or has expired."}
+          </p>
           <Link
             href="/forgot-password"
             className="mt-3 inline-block font-medium text-accent-ink hover:underline"

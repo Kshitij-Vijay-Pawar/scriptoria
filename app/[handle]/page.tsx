@@ -2,19 +2,12 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  ArrowLeft,
-  Bookmark,
-  Eye,
-  Globe,
-  Heart,
-  MessageSquare,
-} from "lucide-react";
+import { ArrowLeft, Globe } from "lucide-react";
 import { getOptionalUserId } from "@/lib/auth/require-auth";
 import { getPublicWriterProfile } from "@/lib/social/launch.service";
-import { LicenseBadge } from "@/features/social/components/license-badge";
 import { FollowWriterButton } from "@/features/social/components/follow-writer-button";
-import { Badge, Skeleton } from "@/components/ui";
+import { WriterProfileTabs } from "@/features/social/components/writer-profile-tabs";
+import { Skeleton } from "@/components/ui";
 
 export async function generateMetadata({
   params,
@@ -73,6 +66,8 @@ async function WriterProfileContent({
     launches,
     followersCount,
     followingCount,
+    followersList,
+    followingList,
     totalViews,
     viewerFollowing,
     isSelf,
@@ -170,60 +165,12 @@ async function WriterProfileContent({
           </div>
         </header>
 
-        <section className="mt-8">
-          <h2 className="font-serif text-2xl text-ink-primary">
-            Published Scripts
-          </h2>
-          {launches.length === 0 ? (
-            <p className="mt-3 text-sm text-ink-muted">
-              No public scripts published yet.
-            </p>
-          ) : (
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {launches.map(({ launch, stats }) => (
-                <Link
-                  key={launch.id}
-                  href={`/launch/${launch.slug}`}
-                  className="flex flex-col justify-between rounded-xl border border-border-subtle bg-elevated p-5 transition-colors hover:border-border-strong"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <LicenseBadge licenseType={launch.licenseType} />
-                      {launch.genre ? <Badge>{launch.genre}</Badge> : null}
-                    </div>
-                    <h3 className="mt-3 font-serif text-xl text-ink-primary">
-                      {launch.title}
-                    </h3>
-                    {launch.logline ? (
-                      <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-ink-secondary">
-                        {launch.logline}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="mt-4 flex items-center gap-4 border-t border-border-subtle pt-3 text-[11px] text-ink-muted">
-                    <span className="inline-flex items-center gap-1">
-                      <Eye className="h-3 w-3" />
-                      {stats.viewsCount}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Heart className="h-3 w-3" />
-                      {stats.likesCount}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <MessageSquare className="h-3 w-3" />
-                      {stats.commentsCount}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Bookmark className="h-3 w-3" />
-                      {stats.bookmarksCount}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
+        <WriterProfileTabs
+          currentViewerId={viewerId}
+          launches={launches}
+          followers={followersList}
+          following={followingList}
+        />
       </div>
     </div>
   );

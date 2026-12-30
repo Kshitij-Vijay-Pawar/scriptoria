@@ -1,6 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   feedPosts,
@@ -564,29 +564,163 @@ export async function getPublicWriterProfile(
 
   const [followers, following] = await Promise.all([
     db
-      .select({ followerId: userFollows.followerId })
+      .select({
+        id: profiles.id,
+        displayName: profiles.displayName,
+        handle: profiles.handle,
+        bio: profiles.bio,
+        avatarUrl: profiles.avatarUrl,
+      })
       .from(userFollows)
+      .innerJoin(profiles, eq(userFollows.followerId, profiles.id))
       .where(eq(userFollows.followingId, writer.id)),
     db
-      .select({ followingId: userFollows.followingId })
+      .select({
+        id: profiles.id,
+        displayName: profiles.displayName,
+        handle: profiles.handle,
+        bio: profiles.bio,
+        avatarUrl: profiles.avatarUrl,
+      })
       .from(userFollows)
+      .innerJoin(profiles, eq(userFollows.followingId, profiles.id))
       .where(eq(userFollows.followerId, writer.id)),
   ]);
 
   const totalViews = rawLaunches.reduce((sum, l) => sum + (l.viewCount ?? 0), 0);
   const viewerFollowing = viewerId
-    ? followers.some((f) => f.followerId === viewerId)
+    ? followers.some((f) => f.id === viewerId)
     : false;
+
+  const relatedUserIds = Array.from(
+    new Set([...followers.map((f) => f.id), ...following.map((f) => f.id)]),
+  );
+  const viewerFollowedRelated =
+    viewerId && relatedUserIds.length > 0
+      ? await db
+          .select({ followingId: userFollows.followingId })
+          .from(userFollows)
+          .where(
+            and(
+              eq(userFollows.followerId, viewerId),
+              inArray(userFollows.followingId, relatedUserIds),
+            ),
+          )
+      : [];
+  const viewerFollowedSet = new Set(
+    viewerFollowedRelated.map((r) => r.followingId),
+  );
 
   return {
     writer,
     launches: enrichedLaunches,
     followersCount: followers.length,
     followingCount: following.length,
+    followersList: followers.map((u) => ({
+      ...u,
+      viewerFollowing: viewerFollowedSet.has(u.id),
+    })),
+    followingList: following.map((u) => ({
+      ...u,
+      viewerFollowing: viewerFollowedSet.has(u.id),
+    })),
     totalViews,
     viewerFollowing,
     isSelf: viewerId === writer.id,
   };
+}
+
+export interface DiscoverWriterRow {
+  id: string;
+  displayName: string;
+  handle: string;
+  bio: string | null;
+  avatarUrl: string | null;
+  followersCount: number;
+  scriptsCount: number;
+  viewerFollowing: boolean;
+}
+
+export async function searchWriters(
+  query: string,
+  viewerId: string | null = null,
+  limit = 12,
+): Promise<DiscoverWriterRow[]> {
+  const cleaned = query.trim().replace(/^@/, "");
+  const whereCond = cleaned
+    ? and(
+        isNotNull(profiles.handle),
+        or(
+          ilike(profiles.handle, `%${cleaned}%`),
+          ilike(profiles.displayName, `%${cleaned}%`),
+        ),
+      )
+    : isNotNull(profiles.handle);
+
+  const writerRows = await db
+    .select({
+      id: profiles.id,
+      displayName: profiles.displayName,
+      handle: profiles.handle,
+      bio: profiles.bio,
+      avatarUrl: profiles.avatarUrl,
+      isPublic: profiles.isPublic,
+    })
+    .from(profiles)
+    .where(whereCond)
+    .orderBy(desc(profiles.updatedAt))
+    .limit(limit * 2);
+
+  const withHandles = writerRows.filter(
+    (w): w is typeof w & { handle: string } => Boolean(w.handle),
+  );
+  if (withHandles.length === 0) return [];
+
+  const ids = withHandles.map((w) => w.id);
+  const [allFollowers, allLaunches] = await Promise.all([
+    db
+      .select({
+        followingId: userFollows.followingId,
+        followerId: userFollows.followerId,
+      })
+      .from(userFollows)
+      .where(inArray(userFollows.followingId, ids)),
+    db
+      .select({ ownerId: scriptLaunches.ownerId })
+      .from(scriptLaunches)
+      .where(inArray(scriptLaunches.ownerId, ids)),
+  ]);
+
+  const followerCountMap = new Map<string, number>();
+  const viewerFollowingSet = new Set<string>();
+  for (const f of allFollowers) {
+    followerCountMap.set(
+      f.followingId,
+      (followerCountMap.get(f.followingId) ?? 0) + 1,
+    );
+    if (viewerId && f.followerId === viewerId) {
+      viewerFollowingSet.add(f.followingId);
+    }
+  }
+
+  const scriptCountMap = new Map<string, number>();
+  for (const l of allLaunches) {
+    scriptCountMap.set(l.ownerId, (scriptCountMap.get(l.ownerId) ?? 0) + 1);
+  }
+
+  return withHandles
+    .filter((w) => w.isPublic || (scriptCountMap.get(w.id) ?? 0) > 0)
+    .slice(0, limit)
+    .map((w) => ({
+      id: w.id,
+      displayName: w.displayName,
+      handle: w.handle,
+      bio: w.bio,
+      avatarUrl: w.avatarUrl,
+      followersCount: followerCountMap.get(w.id) ?? 0,
+      scriptsCount: scriptCountMap.get(w.id) ?? 0,
+      viewerFollowing: viewerFollowingSet.has(w.id),
+    }));
 }
 
 export type StoryPublishVisibility = "private" | "read_only" | "free_to_film";

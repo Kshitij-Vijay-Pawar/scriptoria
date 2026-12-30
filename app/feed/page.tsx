@@ -6,6 +6,7 @@ import {
   Bookmark,
   BookOpen,
   Check,
+  Compass,
   Eye,
   Film,
   Heart,
@@ -14,6 +15,8 @@ import {
   Send,
   Share2,
   Sparkles,
+  User,
+  Users,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FeedPost, ScriptLaunch } from "@/lib/db/schema";
@@ -55,7 +58,23 @@ interface LaunchRow {
   };
 }
 
-type FeedFilter = "all" | "read_only" | "free_to_film" | "bookmarked" | "following";
+interface WriterSearchRow {
+  id: string;
+  displayName: string;
+  handle: string;
+  bio: string | null;
+  avatarUrl: string | null;
+  followersCount: number;
+  scriptsCount: number;
+  viewerFollowing: boolean;
+}
+
+type FeedFilter =
+  | "all"
+  | "following"
+  | "bookmarked"
+  | "read_only"
+  | "free_to_film";
 
 function getInitials(name: string): string {
   return (
@@ -97,6 +116,29 @@ export default function CommunityFeedPage() {
       if (!res.ok) throw new Error("Failed to load feed");
       const body = (await res.json()) as { posts: FeedPostRow[] };
       return body.posts;
+    },
+  });
+
+  // Live writer search by @username or name (also powers "Who to Follow")
+  const { data: matchedWriters = [] } = useQuery({
+    queryKey: ["social-writers", search.trim()],
+    queryFn: async (): Promise<WriterSearchRow[]> => {
+      const params = new URLSearchParams();
+      if (search.trim()) params.set("q", search.trim());
+      const res = await fetch(`/api/social/search?${params.toString()}`);
+      if (!res.ok) return [];
+      const body = (await res.json()) as { writers: WriterSearchRow[] };
+      return body.writers;
+    },
+  });
+
+  const { data: suggestedWriters = [] } = useQuery({
+    queryKey: ["social-writers-suggested"],
+    queryFn: async (): Promise<WriterSearchRow[]> => {
+      const res = await fetch("/api/social/search");
+      if (!res.ok) return [];
+      const body = (await res.json()) as { writers: WriterSearchRow[] };
+      return body.writers.slice(0, 5);
     },
   });
 
@@ -157,7 +199,7 @@ export default function CommunityFeedPage() {
   }, [launches]);
 
   const filteredLaunches = React.useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = search.trim().replace(/^@/, "").toLowerCase();
     return launches.filter(({ launch, authorName, authorHandle, stats }) => {
       if (feedFilter === "read_only" && launch.licenseType !== "read_only") {
         return false;
@@ -176,7 +218,7 @@ export default function CommunityFeedPage() {
       }
       if (
         genreFilter !== "all" &&
-        (launch.genre?.trim() ?? "") !== genreFilter
+        (launch.genre?.trim().toLowerCase() ?? "") !== genreFilter.toLowerCase()
       ) {
         return false;
       }
@@ -206,7 +248,7 @@ export default function CommunityFeedPage() {
     <div className="min-h-screen bg-canvas text-ink-primary">
       {/* Sticky Social Header */}
       <header className="sticky top-0 z-30 border-b border-border-subtle bg-elevated/95 backdrop-blur-xs">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link href="/" className="flex shrink-0 items-center gap-2">
             <BrandLogo className="h-6 w-6 shrink-0" />
             <span className="font-serif text-xl tracking-tight">
@@ -214,17 +256,24 @@ export default function CommunityFeedPage() {
             </span>
           </Link>
 
-          <div className="relative hidden max-w-md flex-1 md:block">
+          <div className="relative hidden max-w-lg flex-1 md:block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search scripts, genres, or writers..."
+              placeholder="Search @username, writers, stories, or genres..."
               className="h-8 pl-8 text-xs"
             />
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href="/settings/profile"
+              className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+            >
+              <User className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Profile</span>
+            </Link>
             <Link
               href="/studio"
               className={cn(buttonVariants({ variant: "primary", size: "sm" }))}
@@ -235,29 +284,73 @@ export default function CommunityFeedPage() {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
-        {/* Main Script Feed */}
-        <section className="space-y-5 lg:col-span-8">
-          {/* Mobile Search + Filter Pills */}
-          <div className="space-y-3">
-            <div className="relative md:hidden">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search scripts, genres, or writers..."
-                className="pl-8 text-xs"
-              />
-            </div>
+      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
+        {/* Left Navigation Rail (X.com style on desktop/TV) */}
+        <aside className="hidden xl:col-span-2 xl:block">
+          <nav className="sticky top-20 space-y-1 text-sm">
+            {(
+              [
+                { id: "all", label: "For You", icon: Compass },
+                { id: "following", label: "Following", icon: Users },
+                { id: "bookmarked", label: "Bookmarks", icon: Bookmark },
+                { id: "free_to_film", label: "Free to Make", icon: Sparkles },
+                { id: "read_only", label: "Read Only", icon: BookOpen },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setFeedFilter(item.id)}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors cursor-pointer",
+                    feedFilter === item.id
+                      ? "bg-elevated font-semibold text-ink-primary shadow-2xs"
+                      : "text-ink-secondary hover:bg-elevated/60 hover:text-ink-primary",
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="my-3 border-t border-border-subtle" />
+
+            <Link
+              href="/settings/profile"
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-ink-secondary transition-colors hover:bg-elevated/60 hover:text-ink-primary"
+            >
+              <User className="h-4 w-4" />
+              <span>My Profile</span>
+            </Link>
+          </nav>
+        </aside>
+
+        {/* Center Timeline: Search People + Genre Filter + Stories Feed */}
+        <section className="space-y-5 lg:col-span-8 xl:col-span-6">
+          {/* Mobile Search */}
+          <div className="relative md:hidden">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search @username, writers, stories, or genres..."
+              className="pl-8 text-xs"
+            />
+          </div>
+
+          {/* Timeline Tabs (visible on < xl, plus quick genre filter row) */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-1.5 xl:hidden">
               {(
                 [
-                  { id: "all", label: "All Scripts" },
+                  { id: "all", label: "For You" },
                   { id: "following", label: "Following" },
                   { id: "bookmarked", label: "Bookmarks" },
+                  { id: "free_to_film", label: "Free to Make" },
                   { id: "read_only", label: "Read Only" },
-                  { id: "free_to_film", label: "Free to Make Stories" },
                 ] as const
               ).map((tab) => (
                 <button
@@ -265,37 +358,125 @@ export default function CommunityFeedPage() {
                   type="button"
                   onClick={() => setFeedFilter(tab.id)}
                   className={cn(
-                    "rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
+                    "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                     feedFilter === tab.id
                       ? "border-accent-ink bg-accent-ink text-elevated"
-                      : "border-border-subtle bg-elevated text-ink-secondary hover:border-border-strong hover:text-ink-primary",
+                      : "border-border-subtle bg-elevated text-ink-secondary hover:text-ink-primary",
                   )}
                 >
                   {tab.label}
                 </button>
               ))}
-
-              {genres.length > 0 ? (
-                <select
-                  value={genreFilter}
-                  onChange={(e) => setGenreFilter(e.target.value)}
-                  aria-label="Filter by genre"
-                  className="ml-auto rounded-full border border-border-subtle bg-elevated px-3 py-1 text-xs text-ink-secondary focus:border-accent-ink focus:outline-none"
-                >
-                  <option value="all">All Genres</option>
-                  {genres.map((g) => (
-                    <option key={g} value={g}>
-                      {g}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
             </div>
+
+            {/* Search Stories by Genre */}
+            {genres.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                  Genre:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setGenreFilter("all")}
+                  className={cn(
+                    "rounded-sm px-2 py-0.5 text-xs transition-colors cursor-pointer",
+                    genreFilter === "all"
+                      ? "bg-elevated font-semibold text-ink-primary border border-border-strong"
+                      : "text-ink-secondary hover:text-ink-primary",
+                  )}
+                >
+                  All
+                </button>
+                {genres.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGenreFilter(g)}
+                    className={cn(
+                      "rounded-sm px-2 py-0.5 text-xs transition-colors cursor-pointer",
+                      genreFilter === g
+                        ? "bg-elevated font-semibold text-ink-primary border border-border-strong"
+                        : "text-ink-secondary hover:text-ink-primary",
+                    )}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
+            ) : null}
 
             {engageNotice ? (
               <p className="text-xs text-status-danger">{engageNotice}</p>
             ) : null}
           </div>
+
+          {/* Matching Writers when searching by @username or name */}
+          {search.trim().length > 0 ? (
+            <div className="rounded-xl border border-border-subtle bg-elevated p-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                  Writers matching &ldquo;{search.trim()}&rdquo; (
+                  {matchedWriters.length})
+                </h2>
+              </div>
+              {matchedWriters.length === 0 ? (
+                <p className="mt-2 text-xs text-ink-muted">
+                  No writers found with that username.
+                </p>
+              ) : (
+                <div className="mt-3 space-y-2.5">
+                  {matchedWriters.map((w) => (
+                    <div
+                      key={w.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface/60 px-3 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {w.avatarUrl ? (
+                          <img
+                            src={w.avatarUrl}
+                            alt={w.displayName}
+                            className="h-9 w-9 shrink-0 rounded-full border border-border-subtle object-cover"
+                          />
+                        ) : (
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-elevated font-serif text-xs font-semibold text-ink-primary">
+                            {getInitials(w.displayName)}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <Link
+                            href={`/@${w.handle}`}
+                            className="block truncate text-sm font-medium text-ink-primary hover:text-accent-ink hover:underline"
+                          >
+                            {w.displayName}
+                          </Link>
+                          <p className="font-mono text-[11px] text-ink-muted">
+                            @{w.handle} • {w.followersCount} followers •{" "}
+                            {w.scriptsCount} stories
+                          </p>
+                        </div>
+                      </div>
+
+                      {currentUserId !== w.id ? (
+                        <FollowWriterButton
+                          handle={w.handle}
+                          initialFollowing={w.viewerFollowing}
+                          initialFollowersCount={w.followersCount}
+                          onChanged={() => {
+                            void queryClient.invalidateQueries({
+                              queryKey: ["public-launches"],
+                            });
+                            void queryClient.invalidateQueries({
+                              queryKey: ["social-writers"],
+                            });
+                          }}
+                        />
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
 
           {/* Published Scripts Stream */}
           {loadingLaunches ? (
@@ -306,13 +487,13 @@ export default function CommunityFeedPage() {
           ) : filteredLaunches.length === 0 ? (
             <EmptyState
               icon={<Film className="h-5 w-5" />}
-              title="No scripts found"
+              title="No stories found"
               description={
                 feedFilter === "bookmarked"
                   ? "Bookmark any script in the feed to save it for reading later."
                   : feedFilter === "following"
                     ? "Follow writers to see their published scripts here."
-                    : "Publish a story from Story Settings (Public — Read Only or Free to Make Stories) to share it with readers here."
+                    : "Publish a story from Story Settings to share it with readers here."
               }
               action={
                 <Link
@@ -349,7 +530,7 @@ export default function CommunityFeedPage() {
                     >
                       {/* Post Author Header */}
                       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex min-w-0 items-center gap-2.5">
                           {authorAvatarUrl ? (
                             <img
                               src={authorAvatarUrl}
@@ -385,7 +566,6 @@ export default function CommunityFeedPage() {
                               ) : null}
                             </div>
                             <p className="text-[11px] text-ink-muted">
-                              Published{" "}
                               {new Date(launch.publishedAt).toLocaleDateString(
                                 undefined,
                                 {
@@ -402,7 +582,15 @@ export default function CommunityFeedPage() {
                         </div>
 
                         <div className="flex shrink-0 items-center gap-2">
-                          {launch.genre ? <Badge>{launch.genre}</Badge> : null}
+                          {launch.genre ? (
+                            <button
+                              type="button"
+                              onClick={() => setGenreFilter(launch.genre!)}
+                              className="text-[11px] text-ink-muted hover:text-ink-primary hover:underline cursor-pointer"
+                            >
+                              {launch.genre}
+                            </button>
+                          ) : null}
                           <LicenseBadge licenseType={launch.licenseType} />
                           {authorHandle && currentUserId !== authorId ? (
                             <FollowWriterButton
@@ -450,11 +638,11 @@ export default function CommunityFeedPage() {
                                 line.type === "sceneHeading" &&
                                   "mb-1.5 font-bold uppercase",
                                 line.type === "character" &&
-                                  "mt-1.5 pl-16 font-semibold uppercase",
+                                  "mt-1.5 pl-12 font-semibold uppercase sm:pl-16",
                                 line.type === "dialogue" &&
-                                  "pl-8 text-ink-primary",
+                                  "pl-6 text-ink-primary sm:pl-8",
                                 line.type === "parenthetical" &&
-                                  "pl-12 italic text-ink-secondary",
+                                  "pl-10 italic text-ink-secondary sm:pl-12",
                                 line.type === "transition" &&
                                   "text-right uppercase text-ink-secondary",
                                 line.type === "action" &&
@@ -470,7 +658,7 @@ export default function CommunityFeedPage() {
                         </Link>
                       ) : null}
 
-                      {/* Social Action Footer: Views, Likes, Comments, Bookmarks, Share */}
+                      {/* Social Action Footer */}
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface/40 px-5 py-2.5">
                         <div className="flex flex-wrap items-center gap-1">
                           <span
@@ -578,8 +766,61 @@ export default function CommunityFeedPage() {
           )}
         </section>
 
-        {/* Right Sidebar: Writer Updates & Community Notes */}
+        {/* Right Sidebar: Writers to Follow + Writer Updates */}
         <aside className="space-y-4 lg:col-span-4">
+          {/* Who to Follow */}
+          {suggestedWriters.length > 0 ? (
+            <div className="rounded-xl border border-border-subtle bg-elevated p-4">
+              <div className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-accent-ink" />
+                <h2 className="font-serif text-lg text-ink-primary">
+                  Writers to Follow
+                </h2>
+              </div>
+              <div className="mt-3 space-y-2.5">
+                {suggestedWriters.map((w) => (
+                  <div
+                    key={w.id}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-surface font-serif text-xs font-semibold text-ink-primary">
+                        {getInitials(w.displayName)}
+                      </span>
+                      <div className="min-w-0">
+                        <Link
+                          href={`/@${w.handle}`}
+                          className="block truncate text-xs font-medium text-ink-primary hover:text-accent-ink hover:underline"
+                        >
+                          {w.displayName}
+                        </Link>
+                        <p className="truncate font-mono text-[10px] text-ink-muted">
+                          @{w.handle} • {w.scriptsCount} stories
+                        </p>
+                      </div>
+                    </div>
+                    {currentUserId !== w.id ? (
+                      <FollowWriterButton
+                        handle={w.handle}
+                        initialFollowing={w.viewerFollowing}
+                        initialFollowersCount={w.followersCount}
+                        onChanged={() => {
+                          void queryClient.invalidateQueries({
+                            queryKey: ["public-launches"],
+                          });
+                          void queryClient.invalidateQueries({
+                            queryKey: ["social-writers-suggested"],
+                          });
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {/* Writer Updates */}
           <div className="rounded-xl border border-border-subtle bg-elevated p-4">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-accent-ink" />

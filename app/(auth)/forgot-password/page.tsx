@@ -18,7 +18,10 @@ export default function ForgotPasswordPage() {
     setIsPending(true);
 
     try {
-      const redirectTo = `${window.location.origin}/reset-password`;
+      const appOrigin = (
+        process.env.NEXT_PUBLIC_APP_URL || window.location.origin
+      ).replace(/\/$/, "");
+      const redirectTo = `${appOrigin}/reset-password`;
       const result = await authClient.requestPasswordReset({
         email: email.trim(),
         redirectTo,
