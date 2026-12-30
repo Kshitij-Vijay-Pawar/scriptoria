@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Brain, Check, Plus, Trash2, X } from "lucide-react";
+import { Brain, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MemoryEntry } from "@/lib/db/schema";
 import {
@@ -28,6 +28,11 @@ export function MemoryWorkspace({ projectId }: { projectId: string }) {
     "canonical" | "character" | "scene" | "decision"
   >("canonical");
   const [content, setContent] = React.useState("");
+  const [editingItem, setEditingItem] = React.useState<MemoryEntry | null>(null);
+  const [editType, setEditType] = React.useState<
+    "canonical" | "character" | "scene" | "decision"
+  >("canonical");
+  const [editContent, setEditContent] = React.useState("");
 
   const { data: suggested, isLoading: loadingSuggested } = useQuery({
     queryKey: ["memories", projectId, "suggested"],
@@ -103,6 +108,40 @@ export function MemoryWorkspace({ projectId }: { projectId: string }) {
     },
   });
 
+  const editMutation = useMutation({
+    mutationFn: async () => {
+      if (!editingItem) return;
+      const res = await fetch(
+        `/api/projects/${projectId}/memory/${editingItem.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            memoryType: editType,
+            content: editContent,
+          }),
+        },
+      );
+      if (!res.ok) throw new Error("Failed to update canonical fact");
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["memories", projectId] });
+      setEditingItem(null);
+      setEditContent("");
+    },
+  });
+
+  function openEditDialog(item: MemoryEntry) {
+    setEditingItem(item);
+    const validTypes = ["canonical", "character", "scene", "decision"] as const;
+    setEditType(
+      validTypes.includes(item.memoryType as (typeof validTypes)[number])
+        ? (item.memoryType as (typeof validTypes)[number])
+        : "canonical",
+    );
+    setEditContent(item.content);
+  }
+
   return (
     <div className="mx-auto max-w-5xl">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -111,8 +150,9 @@ export function MemoryWorkspace({ projectId }: { projectId: string }) {
             Persistent AI Memory
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Review AI-suggested facts before they enter canonical memory.
-            Strictly isolated to this project.
+            Copilot reads all approved facts here before every task to
+            understand your project goal, and can automatically update them when
+            your goal changes. Strictly isolated to this project.
           </p>
         </div>
 
@@ -159,14 +199,24 @@ export function MemoryWorkspace({ projectId }: { projectId: string }) {
                       {item.content}
                     </p>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => deleteMutation.mutate(item.id)}
-                    aria-label="Delete memory"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => openEditDialog(item)}
+                      aria-label="Edit memory"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => deleteMutation.mutate(item.id)}
+                      aria-label="Delete memory"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -288,6 +338,67 @@ export function MemoryWorkspace({ projectId }: { projectId: string }) {
               </Button>
               <Button type="submit" disabled={addMutation.isPending}>
                 Save Canonical Fact
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(editingItem)}
+        onOpenChange={(open) => {
+          if (!open) setEditingItem(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Canonical Story Fact</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              editMutation.mutate();
+            }}
+            className="mt-4 space-y-3.5"
+          >
+            <div>
+              <label className="mb-1 block text-xs text-ink-secondary">
+                Memory Category
+              </label>
+              <select
+                value={editType}
+                onChange={(e) =>
+                  setEditType(e.target.value as typeof editType)
+                }
+                className="flex h-9 w-full rounded-md border border-border-strong bg-elevated px-3 text-sm"
+              >
+                <option value="canonical">Canonical World Rule</option>
+                <option value="character">Character Fact</option>
+                <option value="scene">Scene Fact</option>
+                <option value="decision">Creative Decision</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-ink-secondary">
+                Canonical Fact
+              </label>
+              <Textarea
+                required
+                rows={3}
+                value={editContent}
+                onChange={(e) => setEditContent(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setEditingItem(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={editMutation.isPending}>
+                Update Fact
               </Button>
             </DialogFooter>
           </form>

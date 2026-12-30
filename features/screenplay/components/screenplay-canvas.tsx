@@ -9,6 +9,7 @@ import type { MentionEntityType } from "@/lib/db/schema/mentions";
 import type { MentionCandidate } from "@/lib/mentions/mentions.service";
 import type { ScreenplayElementType } from "@/lib/screenplay/types";
 import { useEditorStore } from "@/stores/use-editor-store";
+import { useCopilotStore } from "@/stores/copilot-store";
 import { SCREENPLAY_EXTENSIONS } from "../extensions/screenplay-nodes";
 import {
   detectMentionTrigger,
@@ -79,6 +80,7 @@ export function ScreenplayCanvas({
 }: ScreenplayCanvasProps) {
   const queryClient = useQueryClient();
   const avatarDisplayMode = useEditorStore((state) => state.avatarDisplayMode);
+  const addCopilotReference = useCopilotStore((state) => state.addReference);
 
   // Keep latest callbacks/content in refs so Tiptap's editor-level handlers
   // never call stale closures (e.g. saving into the previous scene).
@@ -306,6 +308,43 @@ export function ScreenplayCanvas({
     setActiveTrigger(null);
     lastTriggerSignatureRef.current = null;
   }
+
+  // Ctrl+L / Cmd+L: attach selected text (or current line) as a reference in Copilot chat
+  React.useEffect(() => {
+    if (!editor) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "l") {
+        if (!editor || !editor.isFocused) return;
+        e.preventDefault();
+        const { from, to, $from } = editor.state.selection;
+        const selected =
+          from !== to
+            ? editor.state.doc.textBetween(from, to, "\n").trim()
+            : $from.parent.textContent.trim();
+        if (!selected) return;
+
+        const lineNumber = $from.index(0) + 1;
+        let heading = "Current Scene";
+        editor.state.doc.forEach((node) => {
+          if (heading === "Current Scene" && node.type.name === "sceneHeading") {
+            const h = node.textContent.trim();
+            if (h) heading = h;
+          }
+        });
+
+        addCopilotReference({
+          id: `${sceneId}-${lineNumber}-${Date.now()}`,
+          sceneId,
+          sceneHeading: heading,
+          lineNumber,
+          text: selected,
+        });
+        onOpenCopilot?.();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [editor, sceneId, addCopilotReference, onOpenCopilot]);
 
   async function handleCreateInline(
     entityType: "character" | "location" | "prop",

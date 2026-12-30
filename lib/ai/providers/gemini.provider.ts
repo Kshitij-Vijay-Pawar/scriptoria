@@ -53,6 +53,7 @@ async function* streamOpenAiCompatible(params: {
     body: JSON.stringify({
       model: params.model,
       stream: true,
+      max_tokens: 8192,
       messages,
     }),
   });
@@ -171,6 +172,9 @@ export async function* streamGeminiText(
             parts: [{ text: options.systemPrompt }],
           },
           contents,
+          generationConfig: {
+            maxOutputTokens: 8192,
+          },
         }),
       });
 

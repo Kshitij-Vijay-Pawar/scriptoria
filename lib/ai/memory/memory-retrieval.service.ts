@@ -1,5 +1,5 @@
 import "server-only";
-import { and, cosineDistance, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, cosineDistance, desc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { memoryEntries, type MemoryEntry } from "@/lib/db/schema";
 import { generateEmbedding } from "./embedding.service";
@@ -30,15 +30,16 @@ export function filterIsolatedApprovedMemories(
 
 /**
  * Retrieves relevant approved memories strictly scoped to (projectId, userId).
- * Combines pinned `canonical` / `decision` facts with Top-K `pgvector` cosine
- * similarity matches. Never returns `suggested`, `rejected`, or cross-project rows.
+ * Loads all approved project memories (canonical, decision, character, scene, etc.)
+ * and prioritizes pinned/recent facts plus semantic pgvector matches when available.
+ * Never returns `suggested`, `rejected`, or cross-project rows.
  */
 export async function retrieveRelevantMemories(
   params: MemoryRetrievalParams,
 ): Promise<MemoryEntry[]> {
-  const { projectId, userId, queryText, limit = 12 } = params;
+  const { projectId, userId, queryText, limit = 40 } = params;
 
-  const pinned = await db
+  const approvedRows = await db
     .select()
     .from(memoryEntries)
     .where(
@@ -46,15 +47,21 @@ export async function retrieveRelevantMemories(
         eq(memoryEntries.projectId, projectId),
         eq(memoryEntries.userId, userId),
         eq(memoryEntries.status, "approved"),
-        inArray(memoryEntries.memoryType, ["canonical", "decision"]),
       ),
     )
     .orderBy(desc(memoryEntries.updatedAt))
     .limit(limit);
 
+  const pinned = approvedRows.filter((row) =>
+    row.memoryType === "canonical" || row.memoryType === "decision",
+  );
+  const otherApproved = approvedRows.filter(
+    (row) => row.memoryType !== "canonical" && row.memoryType !== "decision",
+  );
+
   const queryVector = await generateEmbedding(queryText);
   if (!queryVector) {
-    return pinned.slice(0, limit);
+    return [...pinned, ...otherApproved].slice(0, limit);
   }
 
   const semanticMatches = await db
@@ -73,7 +80,7 @@ export async function retrieveRelevantMemories(
 
   const seen = new Set<string>();
   const combined: MemoryEntry[] = [];
-  for (const item of [...pinned, ...semanticMatches]) {
+  for (const item of [...pinned, ...semanticMatches, ...otherApproved]) {
     if (seen.has(item.id)) continue;
     seen.add(item.id);
     combined.push(item);

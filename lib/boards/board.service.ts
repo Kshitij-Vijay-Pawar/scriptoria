@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   conspiracyLinks,
@@ -30,11 +30,40 @@ export async function listProjectBoards(
 ): Promise<VisualBoard[]> {
   await assertProjectOwner(projectId, ownerId);
 
-  return db
+  const existing = await db
     .select()
     .from(visualBoards)
     .where(eq(visualBoards.projectId, projectId))
-    .orderBy(desc(visualBoards.updatedAt));
+    .orderBy(asc(visualBoards.createdAt));
+
+  if (existing.length === 0) {
+    const [defaultMain] = await db
+      .insert(visualBoards)
+      .values({
+        projectId,
+        title: "Main Board",
+        boardType: "main",
+        engine: resolveEngineForBoardType("main"),
+        actId: null,
+        canvasStateJson: {},
+      })
+      .returning();
+
+    return defaultMain ? [defaultMain] : [];
+  }
+
+  // Keep the default "main" board first in the pages list
+  const mainIndex = existing.findIndex((b) => b.boardType === "main");
+  if (mainIndex > 0) {
+    const mainBoard = existing[mainIndex]!;
+    return [
+      mainBoard,
+      ...existing.slice(0, mainIndex),
+      ...existing.slice(mainIndex + 1),
+    ];
+  }
+
+  return existing;
 }
 
 export async function getBoardById(

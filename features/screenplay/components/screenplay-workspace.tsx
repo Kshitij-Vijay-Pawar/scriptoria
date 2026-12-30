@@ -42,6 +42,7 @@ import { GlobalSearchModal } from "@/features/workspace/components/global-search
 import { IdeaInboxDrawer } from "@/features/workspace/components/idea-inbox-drawer";
 import { WorkspaceTabsBar } from "@/features/workspace/components/workspace-tabs-bar";
 import { ActSequenceTree } from "./act-sequence-tree";
+import { CopilotDiffViewer } from "./copilot-diff-viewer";
 import { ExportPdfModal } from "./export-pdf-modal";
 import { SaveStatusIndicator } from "./save-status-indicator";
 import { SceneInspector } from "./scene-inspector";
@@ -110,6 +111,12 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
     RIGHT_PANEL_DEFAULT_WIDTH,
   );
   const [isResizingRightPanel, setIsResizingRightPanel] = React.useState(false);
+
+  const pendingProposal = useCopilotStore((s) => s.pendingProposal);
+  const setPendingProposal = useCopilotStore((s) => s.setPendingProposal);
+  const setActiveReviewIndex = useCopilotStore((s) => s.setActiveReviewIndex);
+  const removePendingAction = useCopilotStore((s) => s.removePendingAction);
+  const setProposalStatus = useCopilotStore((s) => s.setProposalStatus);
 
   React.useEffect(() => {
     try {
@@ -726,7 +733,167 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
           </div>
         ) : null}
 
-        {activeScene ? (
+        {pendingProposal && pendingProposal.activeActionIndex !== null ? (
+          <CopilotDiffViewer
+            script={script ?? null}
+            actions={pendingProposal.actions}
+            activeIndex={pendingProposal.activeActionIndex}
+            status={pendingProposal.status}
+            errorText={pendingProposal.error}
+            onSelectIndex={(idx) => setActiveReviewIndex(idx)}
+            onCloseView={() => setActiveReviewIndex(null)}
+            onRejectSingle={(idx) => removePendingAction(idx)}
+            onRejectAll={() => setPendingProposal(null)}
+            onApproveSingle={async (idx) => {
+              if (!script) return;
+              const targetAction = pendingProposal.actions[idx];
+              if (!targetAction) return;
+              setProposalStatus("applying", null);
+              try {
+                const res = await fetch("/api/ai/copilot/apply", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    projectId,
+                    scriptId: script.id,
+                    actions: [targetAction],
+                  }),
+                });
+                const data = (await res.json().catch(() => ({}))) as {
+                  error?: string;
+                  modifiedSceneIds?: string[];
+                  createdSceneIds?: string[];
+                  deletedSceneIds?: string[];
+                  updatedStoryBible?: {
+                    characters?: boolean;
+                    locations?: boolean;
+                    timeline?: boolean;
+                  };
+                };
+                if (!res.ok) {
+                  setProposalStatus(
+                    "pending",
+                    data.error || `Failed to apply (${res.status})`,
+                  );
+                  return;
+                }
+                for (const id of [
+                  ...(data.modifiedSceneIds ?? []),
+                  ...(data.deletedSceneIds ?? []),
+                ]) {
+                  delete localDraftsRef.current[id];
+                }
+                await queryClient.invalidateQueries({
+                  queryKey: ["project-script-tree", projectId],
+                });
+                if (data.updatedStoryBible?.characters) {
+                  void queryClient.invalidateQueries({
+                    queryKey: ["characters", projectId],
+                  });
+                }
+                if (data.updatedStoryBible?.locations) {
+                  void queryClient.invalidateQueries({
+                    queryKey: ["locations", projectId],
+                  });
+                }
+                if (data.updatedStoryBible?.timeline) {
+                  void queryClient.invalidateQueries({
+                    queryKey: ["timeline", projectId],
+                  });
+                }
+                void queryClient.invalidateQueries({
+                  queryKey: ["project-boards", projectId],
+                });
+                setEditorRevision((r) => r + 1);
+                setProposalStatus("pending", null);
+                removePendingAction(idx);
+              } catch (err) {
+                setProposalStatus(
+                  "pending",
+                  err instanceof Error ? err.message : "Failed to apply change",
+                );
+              }
+            }}
+            onApproveAll={async () => {
+              if (!script) return;
+              setProposalStatus("applying", null);
+              try {
+                const res = await fetch("/api/ai/copilot/apply", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    projectId,
+                    scriptId: script.id,
+                    actions: pendingProposal.actions,
+                  }),
+                });
+                const data = (await res.json().catch(() => ({}))) as {
+                  error?: string;
+                  modifiedSceneIds?: string[];
+                  createdSceneIds?: string[];
+                  deletedSceneIds?: string[];
+                  updatedStoryBible?: {
+                    characters?: boolean;
+                    locations?: boolean;
+                    timeline?: boolean;
+                  };
+                };
+                if (!res.ok) {
+                  setProposalStatus(
+                    "pending",
+                    data.error || `Failed to apply (${res.status})`,
+                  );
+                  return;
+                }
+                for (const id of [
+                  ...(data.modifiedSceneIds ?? []),
+                  ...(data.deletedSceneIds ?? []),
+                ]) {
+                  delete localDraftsRef.current[id];
+                }
+                await queryClient.invalidateQueries({
+                  queryKey: ["project-script-tree", projectId],
+                });
+                if (data.updatedStoryBible?.characters) {
+                  void queryClient.invalidateQueries({
+                    queryKey: ["characters", projectId],
+                  });
+                }
+                if (data.updatedStoryBible?.locations) {
+                  void queryClient.invalidateQueries({
+                    queryKey: ["locations", projectId],
+                  });
+                }
+                if (data.updatedStoryBible?.timeline) {
+                  void queryClient.invalidateQueries({
+                    queryKey: ["timeline", projectId],
+                  });
+                }
+                void queryClient.invalidateQueries({
+                  queryKey: ["project-boards", projectId],
+                });
+                if (
+                  (data.createdSceneIds?.length ?? 0) > 0 &&
+                  (data.modifiedSceneIds?.length ?? 0) === 0
+                ) {
+                  setActiveSceneId(data.createdSceneIds![0]!);
+                } else if (
+                  activeScene &&
+                  data.deletedSceneIds?.includes(activeScene.id)
+                ) {
+                  setActiveSceneId(null);
+                }
+                setEditorRevision((r) => r + 1);
+                setPendingProposal(null);
+              } catch (err) {
+                setProposalStatus(
+                  "pending",
+                  err instanceof Error ? err.message : "Failed to apply changes",
+                );
+              }
+            }}
+          />
+        ) : activeScene ? (
           <div className="flex flex-1 overflow-hidden">
             <ScreenplayCanvas
               key={`${activeScene.id}:${editorRevision}`}
@@ -832,8 +999,30 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
             {aiConfigured && rightPanelTab === "copilot" ? (
               <AICopilotPanel
                 projectId={projectId}
+                script={script ?? null}
                 sceneId={activeScene?.id ?? null}
                 sceneHeading={activeScene?.heading ?? "Untitled"}
+                onActionsApplied={async ({
+                  modifiedSceneIds,
+                  createdSceneIds,
+                  deletedSceneIds,
+                }) => {
+                  for (const id of [...modifiedSceneIds, ...deletedSceneIds]) {
+                    delete localDraftsRef.current[id];
+                  }
+                  await queryClient.invalidateQueries({
+                    queryKey: ["project-script-tree", projectId],
+                  });
+                  if (createdSceneIds.length > 0 && modifiedSceneIds.length === 0) {
+                    setActiveSceneId(createdSceneIds[0]!);
+                  } else if (
+                    activeScene &&
+                    deletedSceneIds.includes(activeScene.id)
+                  ) {
+                    setActiveSceneId(null);
+                  }
+                  setEditorRevision((r) => r + 1);
+                }}
                 onAcceptReplace={async (text) => {
                   if (!activeScene) return;
                   await fetch(`/api/scenes/${activeScene.id}/versions`, {

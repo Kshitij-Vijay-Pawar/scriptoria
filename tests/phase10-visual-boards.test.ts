@@ -12,6 +12,11 @@ import {
   createConspiracyLinkSchema,
   createRelationshipEvolutionSchema,
 } from "@/lib/validators/boards";
+import {
+  buildExcalidrawStateFromSpec,
+  buildStructuredGraphStateFromSpec,
+} from "@/lib/boards/ai-board-layout";
+import { parseCopilotMessage } from "@/lib/ai/copilot-actions";
 
 describe("Phase 10: Dual-Engine Visual Boards Architecture", () => {
   it("maps all 12 board types to the correct engine (tldraw, reactflow, timeline)", () => {
@@ -78,5 +83,89 @@ describe("Phase 10: Dual-Engine Visual Boards Architecture", () => {
         sortOrder: 1,
       }).success,
     ).toBe(true);
+  });
+
+  it("builds valid Excalidraw and Structured Graph states from AI /draw specs and parses board actions", () => {
+    const spec = {
+      mode: "replace" as const,
+      nodes: [
+        { id: "n1", label: "Act I Inciting Incident", group: "Act I", color: "blue" as const },
+        { id: "n2", label: "Midpoint Twist", group: "Act II", shape: "diamond" as const, color: "rose" as const },
+      ],
+      edges: [{ from: "n1", to: "n2", label: "escalates to", dashed: true }],
+    };
+
+    const excalidrawState = buildExcalidrawStateFromSpec(spec);
+    const elements = excalidrawState.elements as Array<{
+      type: string;
+      index: string;
+    }>;
+    expect(elements.some((e) => e.type === "rectangle")).toBe(true);
+    expect(elements.some((e) => e.type === "diamond")).toBe(true);
+    expect(elements.some((e) => e.type === "arrow")).toBe(true);
+    expect(elements.every((e) => typeof e.index === "string" && e.index.startsWith("a"))).toBe(true);
+
+    const pendingBatch = excalidrawState.pendingSkeletonBatch as {
+      id: string;
+      skeletons: Array<{ type: string }>;
+    };
+    expect(pendingBatch.skeletons.length).toBeGreaterThanOrEqual(3);
+
+    // Also verify relaxed JSON (trailing commas + single object) parses cleanly
+    const relaxedParsed = parseCopilotMessage(
+      [
+        "I am proposing to draw a relationship map.",
+        "```scriptoria-actions",
+        `{
+          "type": "update_board",
+          "boardId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "summary": "Draw relationship map",
+          "drawing": {
+            "nodes": [
+              { "id": "n1", "label": "Rudra", "color": "red", },
+            ],
+          },
+        }`,
+        "```",
+      ].join("\n"),
+    );
+    expect(relaxedParsed.actions).toHaveLength(1);
+    expect(relaxedParsed.actions[0]?.type).toBe("update_board");
+
+    const graphState = buildStructuredGraphStateFromSpec(spec) as {
+      nodes: Array<{ label: string }>;
+      edges: Array<{ relationshipType: string; isSecret?: boolean }>;
+    };
+    expect(graphState.nodes).toHaveLength(2);
+    expect(graphState.edges).toHaveLength(1);
+    expect(graphState.edges[0]?.isSecret).toBe(true);
+
+    const parsed = parseCopilotMessage(
+      [
+        "Proposed board drawing:",
+        "```scriptoria-actions",
+        JSON.stringify([
+          {
+            type: "create_board",
+            title: "Act I Conspiracy",
+            boardType: "conspiracy",
+            drawing: spec,
+            summary: "Create conspiracy board with Act I & II beats",
+          },
+          {
+            type: "delete_board",
+            boardId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            boardTitle: "Old Scratchpad",
+            summary: "Remove obsolete scratchpad",
+          },
+        ]),
+        "```",
+      ].join("\n"),
+    );
+
+    expect(parsed.actions.map((a) => a.type)).toEqual([
+      "create_board",
+      "delete_board",
+    ]);
   });
 });

@@ -9,8 +9,17 @@ import {
 import { requireSceneAccess } from "@/lib/screenplay/scene.service";
 import type { CopilotStreamRequest } from "@/lib/validators/ai";
 import { getDecryptedActiveKey } from "../byok/key-vault.service";
-import { buildStoryContext } from "../context/story-context.service";
+import {
+  formatCopilotMemoryAppliedMarker,
+  formatCopilotStepMarker,
+  parseCopilotMessage,
+} from "../copilot-actions";
+import {
+  buildStoryContext,
+  type ApprovedMemoryRecord,
+} from "../context/story-context.service";
 import { pruneExpiredConversations } from "../conversations/conversation.service";
+import { applyCopilotMemoryUpdates } from "../memory/memory-extraction.service";
 import { retrieveRelevantMemories } from "../memory/memory-retrieval.service";
 import { buildCopilotPrompts } from "../prompts/prompt-builder.service";
 import { streamGeminiText, type ChatTurn } from "../providers/gemini.provider";
@@ -89,7 +98,13 @@ export async function createCopilotStream(params: {
       .filter((m): m is { role: "user" | "assistant"; content: string } =>
         m.role === "user" || m.role === "assistant",
       )
-      .slice(-12);
+      .slice(-12)
+      .map((m) => ({
+        role: m.role,
+        content: m.content
+          .replace(/<!--copilot-(?:step|memory-applied):[\s\S]*?-->\r?\n?/g, "")
+          .trim(),
+      }));
   }
 
   await db.insert(aiMessages).values({
@@ -104,29 +119,6 @@ export async function createCopilotStream(params: {
     .set({ updatedAt: new Date() })
     .where(eq(aiConversations.id, conversationId));
 
-  const retrievedMemories =
-    approvedMemories.length > 0
-      ? approvedMemories
-      : (
-          await retrieveRelevantMemories({
-            projectId: input.projectId,
-            userId,
-            queryText: `${scene.heading}\n${input.prompt}`,
-          })
-        ).map((m) => m.content);
-
-  const [context, byok] = await Promise.all([
-    buildStoryContext(scene, retrievedMemories),
-    resolveUserByokKey(userId),
-  ]);
-
-  const { systemPrompt, userPrompt } = buildCopilotPrompts({
-    actionType: input.actionType,
-    userPrompt: input.prompt,
-    selectedText: input.selectedText,
-    context,
-  });
-
   const encoder = new TextEncoder();
   const activeConversationId = conversationId;
 
@@ -135,7 +127,94 @@ export async function createCopilotStream(params: {
       let fullText = "";
       let usedModel = "gemini-3.5-flash-lite";
 
+      const emit = (chunk: string) => {
+        fullText += chunk;
+        controller.enqueue(encoder.encode(chunk));
+      };
+
+      const emitStep = (
+        id: string,
+        label: string,
+        status: "pending" | "in_progress" | "done" | "error",
+        detail?: string,
+      ) => {
+        emit(formatCopilotStepMarker({ id, label, status, detail }));
+      };
+
       try {
+        // Step 1: Read Project Memory
+        emitStep("read_memory", "Reading project memory", "in_progress");
+        let retrievedRecords: ApprovedMemoryRecord[] = [];
+        let retrievedContents: string[] = approvedMemories;
+
+        if (approvedMemories.length === 0) {
+          const rows = await retrieveRelevantMemories({
+            projectId: input.projectId,
+            userId,
+            queryText: `${scene.heading}\n${input.prompt}`,
+          });
+          retrievedRecords = rows.map((m) => ({
+            id: m.id,
+            memoryType: m.memoryType,
+            content: m.content,
+          }));
+          retrievedContents = rows.map((m) => m.content);
+        }
+
+        emitStep(
+          "read_memory",
+          "Read project memory",
+          "done",
+          retrievedContents.length === 0
+            ? "No saved memory entries yet"
+            : `${retrievedContents.length} ${retrievedContents.length === 1 ? "fact" : "facts"} loaded`,
+        );
+
+        // Step 2: Read Screenplay (Acts, Sequences, Scenes) & Story Bible (Characters, Locations, Timeline)
+        emitStep(
+          "read_script",
+          "Reading screenplay, characters, locations & timeline",
+          "in_progress",
+        );
+        const [context, byok] = await Promise.all([
+          buildStoryContext(
+            scene,
+            retrievedContents,
+            retrievedRecords,
+            input.projectId,
+          ),
+          resolveUserByokKey(userId),
+        ]);
+
+        const actCount = context.fullScript?.acts.length ?? 0;
+        const sceneCount =
+          context.fullScript?.acts.reduce(
+            (sum, act) =>
+              sum +
+              act.sequences.reduce((sSum, seq) => sSum + seq.scenes.length, 0),
+            0,
+          ) ?? 1;
+        const charCount = context.projectCharacters?.length ?? 0;
+        const locCount = context.projectLocations?.length ?? 0;
+        const timelineCount = context.projectTimelineEvents?.length ?? 0;
+
+        emitStep(
+          "read_script",
+          "Read screenplay & story bible",
+          "done",
+          `${actCount} ${actCount === 1 ? "act" : "acts"}, ${sceneCount} ${sceneCount === 1 ? "scene" : "scenes"} · ${charCount} chars, ${locCount} locs, ${timelineCount} events`,
+        );
+
+        // Step 3: Understand prompt & plan tasks
+        emitStep("plan", "Understanding prompt & planning tasks", "in_progress");
+
+        const { systemPrompt, userPrompt } = buildCopilotPrompts({
+          actionType: input.actionType,
+          userPrompt: input.prompt,
+          selectedText: input.selectedText,
+          context,
+        });
+
         const generator = streamGeminiText({
           systemPrompt,
           userPrompt,
@@ -146,14 +225,67 @@ export async function createCopilotStream(params: {
           signal,
         });
 
+        let markedPlanStarted = false;
         while (true) {
           const next = await generator.next();
           if (next.done) {
             usedModel = next.value.model;
             break;
           }
-          fullText += next.value;
-          controller.enqueue(encoder.encode(next.value));
+          if (!markedPlanStarted && next.value.trim().length > 0) {
+            markedPlanStarted = true;
+            emitStep("plan", "Analyzed prompt & context", "done");
+          }
+          emit(next.value);
+        }
+
+        if (!markedPlanStarted) {
+          emitStep("plan", "Analyzed prompt & context", "done");
+        }
+
+        // Step 4: Automatically apply any Project Memory updates emitted by Copilot
+        const parsedFinal = parseCopilotMessage(fullText);
+        if (parsedFinal.memoryOps.length > 0) {
+          emitStep("update_memory", "Updating project memory", "in_progress");
+          try {
+            const memorySummary = await applyCopilotMemoryUpdates({
+              projectId: input.projectId,
+              userId,
+              operations: parsedFinal.memoryOps,
+              sourceSceneId: scene.id,
+            });
+
+            const totalChanged =
+              memorySummary.added + memorySummary.updated + memorySummary.deleted;
+
+            if (totalChanged > 0) {
+              const parts: string[] = [];
+              if (memorySummary.added > 0) parts.push(`${memorySummary.added} added`);
+              if (memorySummary.updated > 0) parts.push(`${memorySummary.updated} updated`);
+              if (memorySummary.deleted > 0) parts.push(`${memorySummary.deleted} removed`);
+
+              emit(formatCopilotMemoryAppliedMarker(memorySummary));
+              emitStep(
+                "update_memory",
+                "Updated project memory",
+                "done",
+                parts.join(", "),
+              );
+            } else {
+              emitStep(
+                "update_memory",
+                "Checked project memory",
+                "done",
+                "No memory changes needed",
+              );
+            }
+          } catch {
+            emitStep(
+              "update_memory",
+              "Project memory update failed",
+              "error",
+            );
+          }
         }
 
         if (fullText.trim()) {

@@ -17,14 +17,28 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCopilotStore } from "@/stores/copilot-store";
+import type { ScriptTree } from "@/lib/screenplay/script.service";
+import { parseCopilotMessage, type CopilotAction } from "@/lib/ai/copilot-actions";
+import {
+  CopilotActionCard,
+  type ActionCardStatus,
+} from "./copilot-action-card";
+import { CopilotWorkflowCard } from "./copilot-workflow-card";
 
 export interface AICopilotPanelProps {
   projectId: string;
+  script?: ScriptTree | null;
   sceneId: string | null;
   sceneHeading: string;
   onAcceptReplace: (text: string) => Promise<void>;
   onInsertAppend: (text: string) => void;
+  onActionsApplied?: (result: {
+    modifiedSceneIds: string[];
+    createdSceneIds: string[];
+    deletedSceneIds: string[];
+  }) => Promise<void>;
 }
 
 interface ConversationSummary {
@@ -56,11 +70,14 @@ function formatRelativeTime(iso?: string): string {
 
 export function AICopilotPanel({
   projectId,
+  script = null,
   sceneId,
   sceneHeading,
   onAcceptReplace,
   onInsertAppend,
+  onActionsApplied,
 }: AICopilotPanelProps) {
+  const queryClient = useQueryClient();
   const isStreaming = useCopilotStore((s) => s.isStreaming);
   const error = useCopilotStore((s) => s.error);
   const conversationId = useCopilotStore((s) => s.conversationId);
@@ -70,6 +87,20 @@ export function AICopilotPanel({
   const finishStream = useCopilotStore((s) => s.finishStream);
   const setError = useCopilotStore((s) => s.setError);
   const clearOutput = useCopilotStore((s) => s.clearOutput);
+  const pendingProposal = useCopilotStore((s) => s.pendingProposal);
+  const setPendingProposal = useCopilotStore((s) => s.setPendingProposal);
+  const setActiveReviewIndex = useCopilotStore((s) => s.setActiveReviewIndex);
+  const setProposalStatus = useCopilotStore((s) => s.setProposalStatus);
+  const references = useCopilotStore((s) => s.references);
+  const removeReference = useCopilotStore((s) => s.removeReference);
+  const clearReferences = useCopilotStore((s) => s.clearReferences);
+  const focusSignal = useCopilotStore((s) => s.focusSignal);
+
+  React.useEffect(() => {
+    if (focusSignal > 0) {
+      textareaRef.current?.focus();
+    }
+  }, [focusSignal]);
 
   const [conversations, setConversations] = React.useState<ConversationSummary[]>([]);
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
@@ -79,6 +110,102 @@ export function AICopilotPanel({
   const [prompt, setPrompt] = React.useState("");
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
   const [appliedId, setAppliedId] = React.useState<string | null>(null);
+  const [actionStates, setActionStates] = React.useState<
+    Record<string, { status: ActionCardStatus; error?: string | null }>
+  >({});
+
+  async function handleApproveActions(
+    msgId: string,
+    selectedActions: CopilotAction[],
+  ) {
+    if (!script || selectedActions.length === 0) return;
+    setActionStates((prev) => ({
+      ...prev,
+      [msgId]: { status: "applying", error: null },
+    }));
+    if (pendingProposal?.messageId === msgId) {
+      setProposalStatus("applying", null);
+    }
+    try {
+      const res = await fetch("/api/ai/copilot/apply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId,
+          scriptId: script.id,
+          actions: selectedActions,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        modifiedSceneIds?: string[];
+        createdSceneIds?: string[];
+        deletedSceneIds?: string[];
+        updatedStoryBible?: {
+          characters?: boolean;
+          locations?: boolean;
+          timeline?: boolean;
+        };
+      };
+      if (!res.ok) {
+        const errMsg = data.error || `Failed to apply changes (${res.status})`;
+        setActionStates((prev) => ({
+          ...prev,
+          [msgId]: { status: "pending", error: errMsg },
+        }));
+        if (pendingProposal?.messageId === msgId) {
+          setProposalStatus("pending", errMsg);
+        }
+        return;
+      }
+      setActionStates((prev) => ({
+        ...prev,
+        [msgId]: { status: "applied", error: null },
+      }));
+      if (pendingProposal?.messageId === msgId) {
+        setPendingProposal(null);
+      }
+      if (data.updatedStoryBible?.characters) {
+        void queryClient.invalidateQueries({ queryKey: ["characters", projectId] });
+      }
+      if (data.updatedStoryBible?.locations) {
+        void queryClient.invalidateQueries({ queryKey: ["locations", projectId] });
+      }
+      if (data.updatedStoryBible?.timeline) {
+        void queryClient.invalidateQueries({ queryKey: ["timeline", projectId] });
+      }
+      void queryClient.invalidateQueries({
+        queryKey: ["project-boards", projectId],
+      });
+      if (onActionsApplied) {
+        await onActionsApplied({
+          modifiedSceneIds: data.modifiedSceneIds ?? [],
+          createdSceneIds: data.createdSceneIds ?? [],
+          deletedSceneIds: data.deletedSceneIds ?? [],
+        });
+      }
+    } catch (err) {
+      const errMsg =
+        err instanceof Error ? err.message : "Failed to apply changes";
+      setActionStates((prev) => ({
+        ...prev,
+        [msgId]: { status: "pending", error: errMsg },
+      }));
+      if (pendingProposal?.messageId === msgId) {
+        setProposalStatus("pending", errMsg);
+      }
+    }
+  }
+
+  function handleRejectActions(msgId: string) {
+    setActionStates((prev) => ({
+      ...prev,
+      [msgId]: { status: "rejected", error: null },
+    }));
+    if (pendingProposal?.messageId === msgId) {
+      setPendingProposal(null);
+    }
+  }
 
   const abortRef = React.useRef<AbortController | null>(null);
   const scrollRef = React.useRef<HTMLDivElement | null>(null);
@@ -213,7 +340,29 @@ export function AICopilotPanel({
     const content = (text ?? prompt).trim();
     if (!content || !sceneId || isStreaming) return;
 
+    const attachedRefs = [...references];
+    const selectedTextPayload =
+      attachedRefs.length > 0
+        ? attachedRefs
+            .map(
+              (r) =>
+                `[${r.sceneHeading} · Line ${r.lineNumber}]:\n${r.text}`,
+            )
+            .join("\n\n")
+        : undefined;
+
+    const displayUserContent =
+      attachedRefs.length > 0
+        ? `${attachedRefs
+            .map(
+              (r) =>
+                `> ${r.sceneHeading} (L${r.lineNumber}): "${r.text.slice(0, 90)}${r.text.length > 90 ? "…" : ""}"`,
+            )
+            .join("\n")}\n\n${content}`
+        : content;
+
     setPrompt("");
+    clearReferences();
     setError(null);
 
     const userMsgId = `user-${Date.now()}`;
@@ -221,7 +370,7 @@ export function AICopilotPanel({
 
     setMessages((prev) => [
       ...prev,
-      { id: userMsgId, role: "user", content },
+      { id: userMsgId, role: "user", content: displayUserContent },
       { id: assistantMsgId, role: "assistant", content: "" },
     ]);
 
@@ -240,6 +389,7 @@ export function AICopilotPanel({
           conversationId: conversationId ?? undefined,
           actionType: "chat",
           prompt: content,
+          selectedText: selectedTextPayload,
         }),
       });
 
@@ -274,6 +424,27 @@ export function AICopilotPanel({
       }
 
       finishStream();
+      const finalParsed = parseCopilotMessage(accumulated);
+      if (
+        finalParsed.memoryApplied &&
+        finalParsed.memoryApplied.added +
+          finalParsed.memoryApplied.updated +
+          finalParsed.memoryApplied.deleted >
+          0
+      ) {
+        void queryClient.invalidateQueries({
+          queryKey: ["memories", projectId],
+        });
+      }
+      if (finalParsed.actions.length > 0) {
+        setPendingProposal({
+          messageId: assistantMsgId,
+          actions: finalParsed.actions,
+          activeActionIndex: 0,
+          status: "pending",
+          error: null,
+        });
+      }
       void fetchConversations();
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -480,6 +651,9 @@ export function AICopilotPanel({
               );
             }
 
+            const parsed = parseCopilotMessage(msg.content);
+            const cardState = actionStates[msg.id] ?? { status: "pending" as const };
+
             return (
               <div key={msg.id} className="space-y-1.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
@@ -488,20 +662,109 @@ export function AICopilotPanel({
                   {showStreamingIndicator ? (
                     <span className="ml-1 inline-flex items-center gap-1 text-[10px] text-ink-muted">
                       <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                      Thinking...
+                      {(() => {
+                        const prevUserMsg = idx > 0 ? messages[idx - 1] : null;
+                        const isDrawPrompt =
+                          prevUserMsg?.role === "user" &&
+                          /(?:^|\n)\/draw\b/i.test(prevUserMsg.content);
+                        const hasBoardPlan = parsed.plan.some(
+                          (t) => t.type === "board",
+                        );
+                        if (isDrawPrompt || hasBoardPlan) {
+                          return "Drawing...";
+                        }
+                        if (parsed.hasPendingActionBlock) {
+                          return parsed.actions.length > 0
+                            ? `Working on changes (${parsed.actions.length} ready)...`
+                            : "Preparing diff...";
+                        }
+                        if (parsed.hasPendingMemoryBlock) {
+                          return "Updating project memory...";
+                        }
+                        if (parsed.hasPendingPlanBlock) {
+                          return "Building task plan...";
+                        }
+                        return "Working...";
+                      })()}
                     </span>
                   ) : null}
                 </div>
 
-                <div className="text-xs leading-relaxed text-ink-primary whitespace-pre-wrap">
-                  {msg.content || (showStreamingIndicator ? "…" : "")}
-                </div>
+                <CopilotWorkflowCard
+                  projectId={projectId}
+                  parsed={parsed}
+                  isStreaming={showStreamingIndicator}
+                />
 
-                {!showStreamingIndicator && msg.content.trim().length > 0 ? (
+                {parsed.prose ? (
+                  <div className="text-xs leading-relaxed text-ink-primary whitespace-pre-wrap">
+                    {parsed.prose}
+                  </div>
+                ) : showStreamingIndicator && parsed.steps.length === 0 ? (
+                  <div className="text-xs text-ink-muted">…</div>
+                ) : null}
+
+                {parsed.hasPendingActionBlock && showStreamingIndicator ? (
+                  <div className="mt-2 flex items-center gap-2 rounded-lg border border-border-subtle bg-elevated/50 px-3 py-2 text-[11px] text-ink-muted">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-accent-primary" />
+                    {parsed.actions.length > 0
+                      ? `Drafted ${parsed.actions.length} ${parsed.actions.length === 1 ? "file change" : "file changes"}...`
+                      : "Preparing proposed script changes..."}
+                  </div>
+                ) : null}
+
+                {!showStreamingIndicator && parsed.actions.length > 0 ? (
+                  <CopilotActionCard
+                    actions={
+                      pendingProposal?.messageId === msg.id
+                        ? pendingProposal.actions
+                        : parsed.actions
+                    }
+                    activeIndex={
+                      pendingProposal?.messageId === msg.id
+                        ? pendingProposal.activeActionIndex
+                        : null
+                    }
+                    status={
+                      pendingProposal?.messageId === msg.id
+                        ? pendingProposal.status
+                        : cardState.status
+                    }
+                    errorText={
+                      pendingProposal?.messageId === msg.id
+                        ? pendingProposal.error
+                        : cardState.error
+                    }
+                    onInspectInEditor={(index) => {
+                      if (pendingProposal?.messageId !== msg.id) {
+                        setPendingProposal({
+                          messageId: msg.id,
+                          actions: parsed.actions,
+                          activeActionIndex: index,
+                          status: "pending",
+                          error: null,
+                        });
+                      } else {
+                        setActiveReviewIndex(index);
+                      }
+                    }}
+                    onApproveAll={() =>
+                      handleApproveActions(
+                        msg.id,
+                        pendingProposal?.messageId === msg.id
+                          ? pendingProposal.actions
+                          : parsed.actions,
+                      )
+                    }
+                    onRejectAll={() => handleRejectActions(msg.id)}
+                  />
+                ) : null}
+
+                {!showStreamingIndicator && parsed.prose.trim().length > 0 && parsed.actions.length === 0 ? (
                   <div className="flex flex-wrap items-center gap-1 pt-1">
                     <button
                       type="button"
-                      onClick={() => void handleCopy(msg.id, msg.content)}
+                      onClick={() => void handleCopy(msg.id, parsed.prose)}
                       className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-ink-muted transition-colors hover:bg-elevated hover:text-ink-primary"
                       title="Copy response"
                     >
@@ -515,7 +778,7 @@ export function AICopilotPanel({
                     <button
                       type="button"
                       onClick={() => {
-                        onInsertAppend(msg.content);
+                        onInsertAppend(parsed.prose);
                         setAppliedId(`append-${msg.id}`);
                         setTimeout(
                           () =>
@@ -538,7 +801,7 @@ export function AICopilotPanel({
                     <button
                       type="button"
                       onClick={async () => {
-                        await onAcceptReplace(msg.content);
+                        await onAcceptReplace(parsed.prose);
                         setAppliedId(`replace-${msg.id}`);
                         setTimeout(
                           () =>
@@ -575,6 +838,32 @@ export function AICopilotPanel({
         className="border-t border-border-subtle p-3"
       >
         <div className="rounded-xl border border-border-subtle bg-elevated/50 transition-colors focus-within:border-accent-primary/60 focus-within:bg-surface">
+          {references.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5 border-b border-border-subtle/70 px-2.5 py-2">
+              {references.map((ref) => (
+                <div
+                  key={ref.id}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-accent-primary/30 bg-accent-primary/10 px-2 py-0.5 text-[11px] text-ink-primary"
+                  title={`${ref.sceneHeading} · Line ${ref.lineNumber}\n${ref.text}`}
+                >
+                  <span className="shrink-0 font-mono text-[10px] font-semibold text-accent-primary">
+                    L{ref.lineNumber}
+                  </span>
+                  <span className="max-w-[180px] truncate text-ink-secondary">
+                    {ref.text}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removeReference(ref.id)}
+                    className="shrink-0 rounded p-0.5 text-ink-muted hover:bg-surface hover:text-ink-primary"
+                    title="Remove reference"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
           <textarea
             ref={textareaRef}
             rows={2}
@@ -596,7 +885,7 @@ export function AICopilotPanel({
           />
           <div className="flex items-center justify-between px-2.5 pb-2 pt-1">
             <span className="text-[10px] text-ink-muted">
-              Shift+Enter for new line
+              Ctrl+L in editor to reference a line
             </span>
             {isStreaming ? (
               <button
