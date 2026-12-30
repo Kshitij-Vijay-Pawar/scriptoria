@@ -6,6 +6,7 @@ import {
   Download,
   History,
   Lightbulb,
+  ListTree,
   Maximize2,
   Minimize2,
   Search,
@@ -77,6 +78,7 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
   const [saveStatus, setSaveStatus] = React.useState<SaveStatus>("saved");
   const [historyOpen, setHistoryOpen] = React.useState(false);
   const [exportOpen, setExportOpen] = React.useState(false);
+  const [mobileStructureOpen, setMobileStructureOpen] = React.useState(false);
   // Bumped when content is replaced externally (AI accept, version restore)
   // to remount the editor with the new document.
   const [editorRevision, setEditorRevision] = React.useState(0);
@@ -468,10 +470,22 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
   const hideChrome = focusMode || zenMode;
 
   return (
-    <div className="-mx-6 -my-8 flex h-[calc(100vh-3.5rem)] flex-col">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-border-subtle bg-elevated px-4">
-        <div className="flex items-center gap-3">
-          <span className="font-serif text-base text-ink-primary">
+    <div className="-mx-3 -my-4 flex h-[calc(100vh-3.5rem)] flex-col sm:-mx-6 sm:-my-8">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-elevated px-3 py-1.5 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          {!hideChrome ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setMobileStructureOpen((v) => !v)}
+              title="Toggle Structure"
+              aria-label="Toggle Structure"
+              className="md:hidden"
+            >
+              <ListTree className="h-4 w-4" />
+            </Button>
+          ) : null}
+          <span className="truncate font-serif text-sm text-ink-primary sm:text-base">
             {script.title}
           </span>
           <SaveStatusIndicator
@@ -573,17 +587,36 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
         />
       ) : null}
 
-      <div className="flex flex-1 overflow-hidden">
-        {!hideChrome ? (
-          <ActSequenceTree
-            script={script}
-            activeSceneId={activeScene?.id ?? null}
-            onSelectScene={selectScene}
-            onAddAct={handleAddAct}
-            onAddSequence={handleAddSequence}
-            onAddScene={handleAddScene}
-            onReorderScenes={handleReorderScenes}
+      <div className="relative flex flex-1 overflow-hidden">
+        {!hideChrome && mobileStructureOpen ? (
+          <div
+            onClick={() => setMobileStructureOpen(false)}
+            className="fixed inset-0 z-30 bg-black/40 md:hidden"
+            aria-hidden="true"
           />
+        ) : null}
+
+        {!hideChrome ? (
+          <div
+            className={
+              mobileStructureOpen
+                ? "fixed bottom-0 left-0 top-14 z-40 flex md:static md:z-auto"
+                : "hidden md:flex"
+            }
+          >
+            <ActSequenceTree
+              script={script}
+              activeSceneId={activeScene?.id ?? null}
+              onSelectScene={(scene) => {
+                selectScene(scene);
+                setMobileStructureOpen(false);
+              }}
+              onAddAct={handleAddAct}
+              onAddSequence={handleAddSequence}
+              onAddScene={handleAddScene}
+              onReorderScenes={handleReorderScenes}
+            />
+          </div>
         ) : null}
 
         {activeScene ? (

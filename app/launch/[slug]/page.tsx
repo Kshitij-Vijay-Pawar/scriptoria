@@ -1,9 +1,43 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getOptionalUserId } from "@/lib/auth/require-auth";
 import { getLaunchBySlug } from "@/lib/social/launch.service";
 import { ScriptReaderView } from "@/features/social/components/script-reader-view";
 import { Skeleton } from "@/components/ui";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const data = await getLaunchBySlug(slug, null);
+  if (!data) {
+    return { title: "Script Not Found" };
+  }
+  const { launch, authorName } = data;
+  const description =
+    launch.logline ||
+    `Read "${launch.title}" by ${authorName} on Scriptoria.`;
+
+  return {
+    title: `${launch.title} by ${authorName}`,
+    description,
+    openGraph: {
+      type: "article",
+      title: `${launch.title} — Scriptoria`,
+      description,
+      images: ["/opengraph-image"],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${launch.title} — Scriptoria`,
+      description,
+      images: ["/opengraph-image"],
+    },
+  };
+}
 
 async function LaunchReader({
   params,

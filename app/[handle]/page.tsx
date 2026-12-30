@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -14,6 +15,43 @@ import { getPublicWriterProfile } from "@/lib/social/launch.service";
 import { LicenseBadge } from "@/features/social/components/license-badge";
 import { FollowWriterButton } from "@/features/social/components/follow-writer-button";
 import { Badge, Skeleton } from "@/components/ui";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ handle: string }>;
+}): Promise<Metadata> {
+  const { handle: rawHandle } = await params;
+  const decoded = decodeURIComponent(rawHandle);
+  if (!decoded.startsWith("@")) {
+    return { title: "Writer Profile" };
+  }
+  const data = await getPublicWriterProfile(decoded.slice(1), null);
+  if (!data) {
+    return { title: "Writer Not Found" };
+  }
+  const { writer, launches } = data;
+  const description =
+    writer.bio ||
+    `${writer.displayName} (@${writer.handle}) on Scriptoria — ${launches.length} published script${launches.length === 1 ? "" : "s"}.`;
+
+  return {
+    title: `${writer.displayName} (@${writer.handle})`,
+    description,
+    openGraph: {
+      type: "profile",
+      title: `${writer.displayName} (@${writer.handle}) — Scriptoria`,
+      description,
+      images: ["/opengraph-image"],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${writer.displayName} (@${writer.handle}) — Scriptoria`,
+      description,
+      images: ["/opengraph-image"],
+    },
+  };
+}
 
 async function WriterProfileContent({
   params,

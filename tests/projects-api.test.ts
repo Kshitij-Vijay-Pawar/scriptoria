@@ -31,6 +31,10 @@ vi.mock("@/lib/auth/require-auth", () => ({
   requireAuth: (...args: unknown[]) => requireAuthMock(...args),
   requireProjectAccess: (...args: unknown[]) =>
     requireProjectAccessMock(...args),
+  requireProjectRole: async (...args: unknown[]) => ({
+    project: await requireProjectAccessMock(...args),
+    role: "owner",
+  }),
 }));
 
 vi.mock("@/lib/projects/project.service", () => ({

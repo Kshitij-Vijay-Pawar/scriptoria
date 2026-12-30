@@ -80,6 +80,9 @@ export function ScriptReviewWorkspace({
   const [selectedLineNumber, setSelectedLineNumber] = React.useState<number>(1);
   const [noteContent, setNoteContent] = React.useState("");
   const [showResolved, setShowResolved] = React.useState(true);
+  const [mobileTab, setMobileTab] = React.useState<
+    "script" | "notes" | "scenes"
+  >("script");
 
   const { data: projectInfo } = useQuery({
     queryKey: ["project", projectId],
@@ -253,15 +256,15 @@ export function ScriptReviewWorkspace({
   }
 
   return (
-    <div className="-mx-6 -my-8 flex h-[calc(100vh-3.5rem)] flex-col">
+    <div className="-mx-3 -my-4 flex h-[calc(100vh-3.5rem)] flex-col sm:-mx-6 sm:-my-8">
       {/* Top Bar */}
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-border-subtle bg-elevated px-4">
-        <div className="flex items-center gap-2.5">
-          <BookOpen className="h-4 w-4 text-accent-ink" />
-          <span className="font-serif text-base text-ink-primary">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-elevated px-3 py-1.5 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <BookOpen className="h-4 w-4 shrink-0 text-accent-ink" />
+          <span className="truncate font-serif text-sm text-ink-primary sm:text-base">
             {script.title}
           </span>
-          <Badge variant={accessRole === "commenter" ? "seal" : "ink"}>
+          <Badge variant={accessRole === "commenter" ? "seal" : "ink"} className="hidden sm:inline-flex">
             {accessRole === "commenter"
               ? "Read Only • Can Leave Notes"
               : accessRole === "editor"
@@ -282,10 +285,40 @@ export function ScriptReviewWorkspace({
         </div>
       </div>
 
-      {/* 3-Column Read & Notes Layout */}
+      {/* Mobile / Tablet View Switcher */}
+      <div className="grid shrink-0 grid-cols-3 border-b border-border-subtle bg-surface p-1 text-xs lg:hidden">
+        {(
+          [
+            { id: "script", label: "Script" },
+            { id: "notes", label: `Notes (${notes.length})` },
+            { id: "scenes", label: `Scenes (${allScenes.length})` },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setMobileTab(tab.id)}
+            className={cn(
+              "rounded-sm py-1.5 text-center font-medium transition-colors cursor-pointer",
+              mobileTab === tab.id
+                ? "bg-elevated text-ink-primary shadow-2xs"
+                : "text-ink-secondary hover:text-ink-primary",
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* 3-Column Read & Notes Layout (tabbed on mobile/tablet, 3-col on desktop/TV) */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left: Scene List */}
-        <aside className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r border-border-subtle bg-surface p-3 md:flex">
+        <aside
+          className={cn(
+            "shrink-0 flex-col overflow-y-auto border-r border-border-subtle bg-surface p-3 lg:flex lg:w-56",
+            mobileTab === "scenes" ? "flex w-full" : "hidden",
+          )}
+        >
           <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
             Scenes
           </p>
@@ -306,6 +339,7 @@ export function ScriptReviewWorkspace({
                           onClick={() => {
                             setActiveSceneId(sc.id);
                             setSelectedLineNumber(1);
+                            setMobileTab("script");
                           }}
                           className={cn(
                             "flex w-full items-center gap-1.5 rounded-sm px-2 py-1.5 text-left text-xs transition-colors cursor-pointer",
@@ -329,7 +363,12 @@ export function ScriptReviewWorkspace({
         </aside>
 
         {/* Center: Numbered Read-Only Screenplay Sheet */}
-        <div className="flex-1 overflow-y-auto bg-canvas px-4 py-6">
+        <div
+          className={cn(
+            "flex-1 overflow-y-auto bg-canvas px-3 py-4 sm:px-4 sm:py-6 lg:block",
+            mobileTab === "script" ? "block" : "hidden",
+          )}
+        >
           {!activeScene ? (
             <EmptyState
               title="No scenes yet"
@@ -413,7 +452,12 @@ export function ScriptReviewWorkspace({
         </div>
 
         {/* Right: Line-Referenced Notes Sidebar */}
-        <aside className="flex w-80 shrink-0 flex-col border-l border-border-subtle bg-surface">
+        <aside
+          className={cn(
+            "shrink-0 flex-col border-l border-border-subtle bg-surface lg:flex lg:w-80 xl:w-96",
+            mobileTab === "notes" ? "flex w-full border-l-0" : "hidden",
+          )}
+        >
           <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
             <div className="flex items-center gap-1.5">
               <MessageSquare className="h-4 w-4 text-accent-ink" />

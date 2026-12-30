@@ -212,9 +212,6 @@ export default function CommunityFeedPage() {
             <span className="font-serif text-xl tracking-tight">
               Scriptoria
             </span>
-            <Badge variant="ink" className="hidden sm:inline-flex">
-              Reader Feed
-            </Badge>
           </Link>
 
           <div className="relative hidden max-w-md flex-1 md:block">

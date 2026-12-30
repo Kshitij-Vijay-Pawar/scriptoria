@@ -104,6 +104,14 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+/* Comfortable scaling on large 4K / TV displays */
+@media (min-width: 2200px) {
+  html {
+    font-size: 18px;
+  }
 }
 
 /* Custom Slim Theme-Aware Scrollbars */
@@ -134,19 +142,44 @@ body {
   background: transparent;
 }
 
-/* Industry-Standard Screenplay Sheet (8.5" x 11", 12pt Courier Prime) */
+/* Industry-Standard Screenplay Sheet (8.5" x 11", 12pt Courier Prime on desktop; fluid on mobile) */
 .screenplay-sheet {
-  width: 8.5in;
-  max-width: 100%;
-  min-height: 11in;
-  padding: 1in 1in 1in 1.5in;
+  width: 100%;
+  max-width: 8.5in;
+  min-height: 70vh;
+  padding: clamp(1rem, 4vw, 1in) clamp(1rem, 4vw, 1in) clamp(1.25rem, 4vw, 1in) clamp(1.25rem, 6vw, 1.5in);
   background-color: var(--bg-elevated);
   color: var(--text-primary);
   font-family: var(--font-screenplay);
-  font-size: 12pt;
-  line-height: 1.05;
+  font-size: clamp(0.875rem, 2.2vw, 12pt);
+  line-height: 1.2;
   border: 1px solid var(--border-subtle);
   box-shadow: 0 2px 18px rgba(26, 25, 24, 0.06);
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+@media (min-width: 768px) {
+  .screenplay-sheet {
+    min-height: 11in;
+    line-height: 1.05;
+  }
+}
+
+@media (max-width: 767px) {
+  .screenplay-sheet .sp-character {
+    margin-left: 20%;
+  }
+
+  .screenplay-sheet .sp-parenthetical {
+    margin-left: 14%;
+    margin-right: 8%;
+  }
+
+  .screenplay-sheet .sp-dialogue {
+    margin-left: 8%;
+    margin-right: 6%;
+  }
 }
 
 .screenplay-sheet .ProseMirror {

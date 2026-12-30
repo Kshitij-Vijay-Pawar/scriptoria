@@ -127,6 +127,20 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
   }, [theme]);
   const leftSidebarOpen = useEditorStore((state) => state.leftSidebarOpen);
   const toggleLeftSidebar = useEditorStore((state) => state.toggleLeftSidebar);
+  const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
+
+  // Close mobile drawer automatically on route navigation
+  React.useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
+
+  function handleSidebarButtonClick() {
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      setMobileNavOpen((prev) => !prev);
+    } else {
+      toggleLeftSidebar();
+    }
+  }
 
   const session = authClient.useSession();
   const user = session.data?.user;
@@ -151,7 +165,7 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
           <Button
             variant="ghost"
             size="icon"
-            onClick={toggleLeftSidebar}
+            onClick={handleSidebarButtonClick}
             aria-label={leftSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
           >
             {leftSidebarOpen ? (
@@ -230,10 +244,42 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {leftSidebarOpen ? (
-          <aside className="w-60 shrink-0 overflow-y-auto border-r border-border-subtle bg-surface px-3 py-4">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {mobileNavOpen ? (
+          <div
+            onClick={() => setMobileNavOpen(false)}
+            className="fixed inset-0 top-14 z-30 bg-black/40 backdrop-blur-[1px] lg:hidden"
+            aria-hidden="true"
+          />
+        ) : null}
+
+        <aside
+          className={cn(
+            "w-64 shrink-0 overflow-y-auto border-r border-border-subtle bg-surface px-3 py-4 transition-transform duration-200",
+            "fixed bottom-0 left-0 top-14 z-40 lg:static lg:z-auto lg:w-60",
+            mobileNavOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
+            !leftSidebarOpen && "lg:hidden",
+          )}
+        >
             <nav className="space-y-5">
+              {activeProjectId ? (
+                <div className="grid grid-cols-3 gap-1 rounded-md border border-border-subtle bg-elevated p-1 md:hidden">
+                  {ENVIRONMENTS.map((env) => (
+                    <Link
+                      key={env.key}
+                      href={`/studio/${activeProjectId}/${env.defaultSlug}`}
+                      className={cn(
+                        "rounded-sm px-2 py-1 text-center text-[11px] font-medium tracking-wider transition-colors",
+                        activeEnv === env.key
+                          ? "bg-surface text-ink-primary shadow-2xs"
+                          : "text-ink-secondary hover:text-ink-primary",
+                      )}
+                    >
+                      {env.label}
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
               <div>
                 <p className="px-2.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                   Workspace
@@ -350,9 +396,10 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
               </div>
             </nav>
           </aside>
-        ) : null}
 
-        <main className="min-w-0 flex-1 overflow-y-auto px-6 py-8">{children}</main>
+        <main className="min-w-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-8">
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, BookOpen, Film, ShieldCheck } from "lucide-react";
 import { BrandLogo } from "@/components/ui/brand-logo";
-import { Badge, buttonVariants } from "@/components/ui";
+import { buttonVariants } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 export default function HomePage() {
@@ -33,9 +33,6 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-        <Badge variant="seal" className="mb-6">
-          Private-First Screenwriting Studio
-        </Badge>
         <h1 className="max-w-3xl font-serif text-5xl leading-tight tracking-tight text-ink-primary sm:text-6xl">
           From imagination to cinema.
         </h1>
