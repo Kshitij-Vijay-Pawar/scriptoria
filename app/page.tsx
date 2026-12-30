@@ -72,7 +72,7 @@ export default function HomePage() {
             <BookOpen className="h-5 w-5 text-accent-ink" />
             <h2 className="mt-3 font-serif text-lg">Story Bible &amp; Visuals</h2>
             <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-              Characters, relationships, locations, moodboards, and storyboards
+              Characters, visual boards, locations, and moodboards
               linked directly to your scenes.
             </p>
           </div>

@@ -91,6 +91,19 @@ export function exportScreenplayToDocxXml(
 </w:document>`;
 }
 
+function sanitizeWinAnsi(value: string): string {
+  return value
+    .replace(/[\u2014]/g, "--")
+    .replace(/[\u2013]/g, "-")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\u2026/g, "...")
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 export async function generateBiblePdfBytes(params: {
   title: string;
   subtitle: string;
@@ -103,7 +116,7 @@ export async function generateBiblePdfBytes(params: {
   let page = doc.addPage([612, 792]);
   let y = 730;
 
-  page.drawText(params.title, {
+  page.drawText(sanitizeWinAnsi(params.title) || "Screenplay Bible", {
     x: 54,
     y,
     size: 20,
@@ -111,7 +124,7 @@ export async function generateBiblePdfBytes(params: {
     color: rgb(0.1, 0.1, 0.1),
   });
   y -= 24;
-  page.drawText(params.subtitle, {
+  page.drawText(sanitizeWinAnsi(params.subtitle), {
     x: 54,
     y,
     size: 11,
@@ -125,7 +138,7 @@ export async function generateBiblePdfBytes(params: {
       page = doc.addPage([612, 792]);
       y = 730;
     }
-    page.drawText(section.heading, {
+    page.drawText(sanitizeWinAnsi(section.heading), {
       x: 54,
       y,
       size: 13,
@@ -135,11 +148,13 @@ export async function generateBiblePdfBytes(params: {
     y -= 18;
 
     for (const line of section.lines) {
+      const safeLine = sanitizeWinAnsi(line);
+      if (!safeLine) continue;
       if (y < 70) {
         page = doc.addPage([612, 792]);
         y = 730;
       }
-      page.drawText(line.slice(0, 95), {
+      page.drawText(safeLine.slice(0, 95), {
         x: 62,
         y,
         size: 10,

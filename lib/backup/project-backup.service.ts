@@ -5,7 +5,6 @@ import { db } from "@/lib/db";
 import {
   acts,
   assets,
-  characterRelationships,
   characters,
   locations,
   memoryEntries,
@@ -14,7 +13,6 @@ import {
   scenes,
   scripts,
   sequences,
-  storyboards,
   timelineEvents,
 } from "@/lib/db/schema";
 
@@ -168,11 +166,6 @@ export async function exportProjectBackup(
     db.select().from(timelineEvents).where(eq(timelineEvents.projectId, projectId)),
     db.select().from(memoryEntries).where(eq(memoryEntries.projectId, projectId)),
     db.select().from(assets).where(eq(assets.projectId, projectId)),
-    db
-      .select()
-      .from(characterRelationships)
-      .where(eq(characterRelationships.projectId, projectId)),
-    db.select().from(storyboards).where(eq(storyboards.projectId, projectId)),
   ]);
 
   const serializedScripts = await Promise.all(

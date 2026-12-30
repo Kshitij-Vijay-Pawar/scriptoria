@@ -27,6 +27,7 @@ export interface CommandPaletteProps {
   onOpenIdeaInbox: () => void;
   onToggleZenMode: () => void;
   onToggleCopilot: () => void;
+  aiConfigured?: boolean;
 }
 
 interface PaletteEntry {
@@ -48,6 +49,7 @@ export function CommandPalette({
   onOpenIdeaInbox,
   onToggleZenMode,
   onToggleCopilot,
+  aiConfigured = false,
 }: CommandPaletteProps) {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
@@ -97,17 +99,21 @@ export function CommandPalette({
           onToggleZenMode();
         },
       },
-      {
-        id: "action-copilot",
-        group: "Actions",
-        label: "Toggle AI Copilot",
-        hint: "AI",
-        icon: <Sparkles className="h-3.5 w-3.5" />,
-        onSelect: () => {
-          onOpenChange(false);
-          onToggleCopilot();
-        },
-      },
+      ...(aiConfigured
+        ? [
+            {
+              id: "action-copilot",
+              group: "Actions" as const,
+              label: "Toggle AI Copilot",
+              hint: "AI",
+              icon: <Sparkles className="h-3.5 w-3.5" />,
+              onSelect: () => {
+                onOpenChange(false);
+                onToggleCopilot();
+              },
+            },
+          ]
+        : []),
     ];
 
     const sceneEntries: PaletteEntry[] = scenes.map((sc) => ({
@@ -153,16 +159,20 @@ export function CommandPalette({
           router.push(`/studio/${projectId}/timeline`);
         },
       },
-      {
-        id: "mod-memory",
-        group: "Modules",
-        label: "AI Memory & Continuity",
-        icon: <Brain className="h-3.5 w-3.5" />,
-        onSelect: () => {
-          onOpenChange(false);
-          router.push(`/studio/${projectId}/memory`);
-        },
-      },
+      ...(aiConfigured
+        ? [
+            {
+              id: "mod-memory",
+              group: "Modules" as const,
+              label: "AI Memory & Continuity",
+              icon: <Brain className="h-3.5 w-3.5" />,
+              onSelect: () => {
+                onOpenChange(false);
+                router.push(`/studio/${projectId}/memory`);
+              },
+            },
+          ]
+        : []),
     ];
 
     return [...actions, ...sceneEntries, ...modules];
@@ -175,6 +185,7 @@ export function CommandPalette({
     onOpenIdeaInbox,
     onToggleZenMode,
     onToggleCopilot,
+    aiConfigured,
     onSelectScene,
   ]);
 

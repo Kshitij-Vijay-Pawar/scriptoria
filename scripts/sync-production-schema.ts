@@ -371,6 +371,10 @@ async function main() {
   await sql`CREATE INDEX IF NOT EXISTS scene_review_notes_project_id_idx ON scene_review_notes (project_id)`;
   await sql`CREATE INDEX IF NOT EXISTS scene_review_notes_scene_id_idx ON scene_review_notes (scene_id)`;
 
+  // 9. Remove deprecated storyboard tables
+  await sql`DROP TABLE IF EXISTS storyboard_frames CASCADE`;
+  await sql`DROP TABLE IF EXISTS storyboards CASCADE`;
+
   const tables = await sql`
     SELECT table_name
     FROM information_schema.tables

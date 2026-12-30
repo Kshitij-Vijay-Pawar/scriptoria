@@ -77,8 +77,8 @@ function detectPrefixTrigger(
   current: ScreenplayElementType,
   text: string,
 ): { target: ScreenplayElementType; stripLength: number } | null {
-  if (current !== "action") return null;
   for (const rule of PREFIX_TRIGGERS) {
+    if (current === rule.target) continue;
     const match = text.match(rule.pattern);
     if (match) {
       return { target: rule.target, stripLength: match[0].length };
@@ -98,6 +98,7 @@ function detectAutoElement(
     if (SCENE_HEADING_PREFIX_RE.test(trimmed)) return "sceneHeading";
     if (TRANSITION_RE.test(trimmed)) return "transition";
     if (SHOT_PREFIX_RE.test(trimmed)) return "shot";
+    if (trimmed.startsWith("//") && trimmed.length > 2) return "note";
   }
 
   if (
@@ -137,7 +138,6 @@ function createScreenplayNode(
         "p",
         mergeAttributes(HTMLAttributes, {
           "data-sp-type": name,
-          "data-placeholder": placeholder,
           class: className,
         }),
         0,

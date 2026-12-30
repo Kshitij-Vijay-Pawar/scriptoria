@@ -16,6 +16,7 @@ import type { ProjectAccessRole, Scene } from "@/lib/db/schema";
 import type { ScriptTree } from "@/lib/screenplay/script.service";
 import { authClient } from "@/lib/auth/client";
 import { Badge, Button, EmptyState, Skeleton, Textarea } from "@/components/ui";
+import { StudioHeaderPortal } from "@/components/layout/studio-header-portal";
 import { cn } from "@/lib/utils";
 
 interface ReviewNoteItem {
@@ -256,15 +257,17 @@ export function ScriptReviewWorkspace({
   }
 
   return (
-    <div className="-mx-3 -my-4 flex h-[calc(100vh-3.5rem)] flex-col sm:-mx-6 sm:-my-8">
-      {/* Top Bar */}
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-elevated px-3 py-1.5 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2">
+    <div className="-mx-3 -my-4 flex h-[calc(100vh-3rem)] flex-col sm:-mx-6 sm:-my-8">
+      <StudioHeaderPortal>
+        <div className="flex min-w-0 items-center gap-2 border-l border-border-subtle pl-2 sm:pl-3">
           <BookOpen className="h-4 w-4 shrink-0 text-accent-ink" />
-          <span className="truncate font-serif text-sm text-ink-primary sm:text-base">
+          <span className="truncate font-serif text-sm text-ink-primary">
             {script.title}
           </span>
-          <Badge variant={accessRole === "commenter" ? "seal" : "ink"} className="hidden sm:inline-flex">
+          <Badge
+            variant={accessRole === "commenter" ? "seal" : "ink"}
+            className="hidden sm:inline-flex"
+          >
             {accessRole === "commenter"
               ? "Read Only • Can Leave Notes"
               : accessRole === "editor"
@@ -273,7 +276,7 @@ export function ScriptReviewWorkspace({
           </Badge>
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex shrink-0 items-center gap-2 text-xs">
           {accessRole !== "commenter" ? (
             <Link
               href={`/studio/${projectId}/write`}
@@ -283,7 +286,7 @@ export function ScriptReviewWorkspace({
             </Link>
           ) : null}
         </div>
-      </div>
+      </StudioHeaderPortal>
 
       {/* Mobile / Tablet View Switcher */}
       <div className="grid shrink-0 grid-cols-3 border-b border-border-subtle bg-surface p-1 text-xs lg:hidden">

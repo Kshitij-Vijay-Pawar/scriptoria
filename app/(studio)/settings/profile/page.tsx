@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Users } from "lucide-react";
+import { CheckCircle2, ExternalLink, Loader2, Users, XCircle } from "lucide-react";
 import type { Profile } from "@/lib/db/schema";
 import type { AvatarDisplayMode } from "@/lib/screenplay/types";
 import { Button, Input, Skeleton, Textarea } from "@/components/ui";
@@ -30,7 +30,51 @@ function ProfileForm({ profile }: { profile: Profile }) {
 
   const [displayName, setDisplayName] = React.useState(profile.displayName);
   const [handle, setHandle] = React.useState(profile.handle ?? "");
+  const [handleStatus, setHandleStatus] = React.useState<
+    | { state: "idle" }
+    | { state: "checking" }
+    | { state: "available" }
+    | { state: "unavailable"; reason: string }
+  >({ state: "idle" });
   const [bio, setBio] = React.useState(profile.bio ?? "");
+
+  React.useEffect(() => {
+    const cleaned = handle.trim().replace(/^@/, "").toLowerCase();
+    if (!cleaned || cleaned === (profile.handle ?? "")) {
+      setHandleStatus({ state: "idle" });
+      return;
+    }
+    if (cleaned.length < 3) {
+      setHandleStatus({
+        state: "unavailable",
+        reason: "Username must be at least 3 characters.",
+      });
+      return;
+    }
+    setHandleStatus({ state: "checking" });
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/profile/check-username?username=${encodeURIComponent(cleaned)}`,
+        );
+        const data = (await res.json()) as {
+          available: boolean;
+          reason?: string;
+        };
+        if (data.available) {
+          setHandleStatus({ state: "available" });
+        } else {
+          setHandleStatus({
+            state: "unavailable",
+            reason: data.reason || "Username is already taken.",
+          });
+        }
+      } catch {
+        setHandleStatus({ state: "idle" });
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [handle, profile.handle]);
   const [websiteUrl, setWebsiteUrl] = React.useState(profile.websiteUrl ?? "");
   const [isPublic, setIsPublic] = React.useState(profile.isPublic);
   const [avatarUrl, setAvatarUrl] = React.useState(profile.avatarUrl ?? "");
@@ -146,14 +190,33 @@ function ProfileForm({ profile }: { profile: Profile }) {
               }
             }}
             placeholder="your_username"
-            className="pl-7 font-mono text-sm"
+            className="pl-7 pr-8 font-mono text-sm"
             maxLength={30}
           />
+          <span className="pointer-events-none absolute right-2.5 flex items-center">
+            {handleStatus.state === "checking" ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-muted" />
+            ) : handleStatus.state === "available" ? (
+              <CheckCircle2 className="h-3.5 w-3.5 text-status-success" />
+            ) : handleStatus.state === "unavailable" ? (
+              <XCircle className="h-3.5 w-3.5 text-status-danger" />
+            ) : null}
+          </span>
         </div>
-        <p className="mt-1 text-[11px] text-ink-muted">
-          3–30 characters (letters, numbers, underscores). Must be unique so
-          readers can find you by @username.
-        </p>
+        {handleStatus.state === "available" ? (
+          <p className="mt-1 text-[11px] text-status-success">
+            @{handle} is available
+          </p>
+        ) : handleStatus.state === "unavailable" ? (
+          <p className="mt-1 text-[11px] text-status-danger">
+            {handleStatus.reason}
+          </p>
+        ) : (
+          <p className="mt-1 text-[11px] text-ink-muted">
+            3–30 characters (letters, numbers, underscores). Must be unique so
+            readers can find you by @username.
+          </p>
+        )}
       </div>
 
       <div>
@@ -281,7 +344,14 @@ function ProfileForm({ profile }: { profile: Profile }) {
         <p className="text-xs text-status-success">{savedMessage}</p>
       ) : null}
 
-      <Button type="submit" disabled={updateMutation.isPending}>
+      <Button
+        type="submit"
+        disabled={
+          updateMutation.isPending ||
+          handleStatus.state === "unavailable" ||
+          handleStatus.state === "checking"
+        }
+      >
         {updateMutation.isPending ? "Saving..." : "Save Changes"}
       </Button>
     </form>

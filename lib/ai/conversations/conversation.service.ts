@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, lt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   aiConversations,
@@ -13,6 +13,25 @@ import {
 } from "@/lib/db/schema";
 import { getProjectById } from "@/lib/projects/project.service";
 
+const CHAT_RETENTION_DAYS = 15;
+
+/**
+ * Automatically removes AI chat conversations older than 15 days.
+ */
+export async function pruneExpiredConversations(projectId?: string) {
+  const cutoff = new Date(
+    Date.now() - CHAT_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+  );
+  const whereCond = projectId
+    ? and(
+        eq(aiConversations.projectId, projectId),
+        lt(aiConversations.updatedAt, cutoff),
+      )
+    : lt(aiConversations.updatedAt, cutoff);
+
+  await db.delete(aiConversations).where(whereCond);
+}
+
 export async function listProjectConversations(
   projectId: string,
   ownerId: string,
@@ -20,11 +39,34 @@ export async function listProjectConversations(
   const project = await getProjectById(ownerId, projectId);
   if (!project) return null;
 
+  await pruneExpiredConversations(projectId);
+
   return db
     .select()
     .from(aiConversations)
     .where(eq(aiConversations.projectId, projectId))
     .orderBy(desc(aiConversations.updatedAt));
+}
+
+export async function deleteProjectConversation(
+  projectId: string,
+  ownerId: string,
+  conversationId: string,
+): Promise<boolean> {
+  const project = await getProjectById(ownerId, projectId);
+  if (!project) return false;
+
+  const deleted = await db
+    .delete(aiConversations)
+    .where(
+      and(
+        eq(aiConversations.id, conversationId),
+        eq(aiConversations.projectId, projectId),
+      ),
+    )
+    .returning({ id: aiConversations.id });
+
+  return deleted.length > 0;
 }
 
 export async function createProjectConversation(

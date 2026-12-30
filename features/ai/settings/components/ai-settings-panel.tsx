@@ -2,8 +2,14 @@
 
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, KeyRound, ShieldCheck, Trash2 } from "lucide-react";
+import { CheckCircle2, KeyRound, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 import { Badge, Button, Input } from "@/components/ui";
+import {
+  useEditorStore,
+  type ContinuityRunMode,
+} from "@/stores/use-editor-store";
+import { useAiStatus } from "@/features/ai/hooks/use-ai-status";
+import { cn } from "@/lib/utils";
 
 interface SafeKey {
   id: string;
@@ -16,6 +22,21 @@ interface SafeKey {
 
 export function AiSettingsPanel() {
   const queryClient = useQueryClient();
+  const { aiConfigured } = useAiStatus();
+  const continuityRunMode = useEditorStore((s) => s.continuityRunMode);
+  const setContinuityRunMode = useEditorStore((s) => s.setContinuityRunMode);
+
+  React.useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("scriptoria-continuity-mode");
+      if (saved === "auto" || saved === "manual") {
+        setContinuityRunMode(saved);
+      }
+    } catch {
+      // ignore
+    }
+  }, [setContinuityRunMode]);
+
   const [provider, setProvider] =
     React.useState<SafeKey["provider"]>("gemini");
   const [label, setLabel] = React.useState("");
@@ -60,15 +81,24 @@ export function AiSettingsPanel() {
           baseUrl: baseUrl || undefined,
         }),
       });
-      if (!res.ok) throw new Error("Failed to save key");
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(body?.error || "Failed to verify and save key");
+      }
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user-api-keys"] });
+      void queryClient.invalidateQueries({ queryKey: ["user-api-keys"] });
+      void queryClient.invalidateQueries({ queryKey: ["ai-status"] });
       setLabel("");
       setApiKey("");
       setBaseUrl("");
-      setTestStatus("Key encrypted (AES-256-GCM) and saved.");
+      setTestStatus("Key verified with provider, encrypted (AES-256-GCM), and saved. AI features are now unlocked!");
+    },
+    onError: (err) => {
+      setTestStatus(err instanceof Error ? err.message : "Failed to save key");
     },
   });
 
@@ -81,7 +111,8 @@ export function AiSettingsPanel() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user-api-keys"] });
+      void queryClient.invalidateQueries({ queryKey: ["user-api-keys"] });
+      void queryClient.invalidateQueries({ queryKey: ["ai-status"] });
     },
   });
 
@@ -96,6 +127,73 @@ export function AiSettingsPanel() {
           Connect your own Gemini, OpenAI (ChatGPT), Anthropic (Claude), or custom API keys. Keys are encrypted at rest with AES-256-GCM and never returned in plaintext.
         </p>
       </div>
+
+      {/* Global Continuity & AI Loophole Check Setting (Only visible once AI is configured) */}
+      {aiConfigured ? (
+        <div className="rounded-lg border border-border-subtle bg-elevated p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <ShieldAlert className="h-4 w-4 text-accent-ink" />
+          <h2 className="text-sm font-medium text-ink-primary">
+            Continuity &amp; AI Loophole Check on Commit
+          </h2>
+        </div>
+        <p className="text-xs text-ink-secondary">
+          Choose whether AI automatically scans your screenplay for plot
+          loopholes, continuity errors, and fix suggestions whenever you push a
+          new commit, or only when you trigger it manually.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(
+            [
+              {
+                value: "manual" as ContinuityRunMode,
+                title: "Manual",
+                desc: "Run AI loophole & continuity checks only when you click Run Check.",
+              },
+              {
+                value: "auto" as ContinuityRunMode,
+                title: "Automatic on New Commit",
+                desc: "Automatically run AI loophole detection & fix suggestions every time you push a commit.",
+              },
+            ] as const
+          ).map((opt) => {
+            const active = continuityRunMode === opt.value;
+            return (
+              <label
+                key={opt.value}
+                className={cn(
+                  "flex items-start gap-2.5 rounded-md border p-3.5 text-xs transition-colors cursor-pointer",
+                  active
+                    ? "border-accent-ink bg-surface"
+                    : "border-border-subtle bg-canvas hover:border-border-strong",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="continuity-run-mode"
+                  value={opt.value}
+                  checked={active}
+                  onChange={() => setContinuityRunMode(opt.value)}
+                  className="mt-0.5 h-3.5 w-3.5 accent-accent-ink"
+                />
+                <span>
+                  <strong className="block text-ink-primary">{opt.title}</strong>
+                  <span className="mt-0.5 block text-ink-secondary">
+                    {opt.desc}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+      ) : (
+        <div className="rounded-lg border border-border-subtle bg-surface px-4 py-3 text-xs text-ink-secondary">
+          AI features (Copilot, Story Memory, Continuity Checker, and Image
+          Studio) are currently hidden. Add and verify a working API key below
+          to unlock them across the app.
+        </div>
+      )}
 
       <div className="rounded-lg border border-border-subtle bg-elevated p-5 space-y-4">
         <h2 className="flex items-center gap-2 text-sm font-medium text-ink-primary">

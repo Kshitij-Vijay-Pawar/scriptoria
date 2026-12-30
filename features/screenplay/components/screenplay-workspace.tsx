@@ -4,13 +4,16 @@ import * as React from "react";
 import {
   Command,
   Download,
+  Eye,
   History,
   Lightbulb,
   ListTree,
   Maximize2,
   Minimize2,
+  PanelRight,
   Search,
   Sparkles,
+  X,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { JSONContent } from "@tiptap/react";
@@ -27,8 +30,10 @@ import {
 import type { ScriptTree } from "@/lib/screenplay/script.service";
 import type { SaveStatus } from "@/lib/screenplay/types";
 import { Button, EmptyState, Skeleton } from "@/components/ui";
+import { StudioHeaderPortal } from "@/components/layout/studio-header-portal";
 import { useCopilotStore } from "@/stores/copilot-store";
 import { useEditorStore } from "@/stores/use-editor-store";
+import { useAiStatus } from "@/features/ai/hooks/use-ai-status";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { AICopilotPanel } from "@/features/ai/components/ai-copilot-panel";
 import type { ExtractedMentionRef } from "@/features/editor/mentions/scene-heading-parser";
@@ -43,16 +48,38 @@ import { SceneInspector } from "./scene-inspector";
 import { ScreenplayCanvas } from "./screenplay-canvas";
 import { VersionHistoryDrawer } from "./version-history-drawer";
 
+const RIGHT_PANEL_MIN_WIDTH = 280;
+const RIGHT_PANEL_MAX_WIDTH = 720;
+const RIGHT_PANEL_DEFAULT_WIDTH = 340;
+const RIGHT_PANEL_WIDTH_STORAGE_KEY = "scriptoria-right-panel-width";
+
+function clampRightPanelWidth(value: number): number {
+  return Math.min(RIGHT_PANEL_MAX_WIDTH, Math.max(RIGHT_PANEL_MIN_WIDTH, value));
+}
+
 export interface ScreenplayWorkspaceProps {
   projectId: string;
 }
 
 export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
   const queryClient = useQueryClient();
+  const { aiConfigured } = useAiStatus();
   const focusMode = useEditorStore((state) => state.focusMode);
   const toggleFocusMode = useEditorStore((state) => state.toggleFocusMode);
-  const copilotOpen = useCopilotStore((state) => state.isOpen);
-  const toggleCopilot = useCopilotStore((state) => state.toggleOpen);
+  const rightPanelOpen = useEditorStore((state) => state.rightPanelOpen);
+  const rightPanelTab = useEditorStore((state) => state.rightPanelTab);
+  const toggleRightPanel = useEditorStore((state) => state.toggleRightPanel);
+  const setRightPanelOpen = useEditorStore((state) => state.setRightPanelOpen);
+  const setRightPanelTab = useEditorStore((state) => state.setRightPanelTab);
+  const copilotOpen = aiConfigured && rightPanelOpen && rightPanelTab === "copilot";
+  const toggleCopilot = React.useCallback(() => {
+    if (!aiConfigured) return;
+    if (rightPanelOpen && rightPanelTab === "copilot") {
+      setRightPanelOpen(false);
+    } else {
+      setRightPanelTab("copilot");
+    }
+  }, [aiConfigured, rightPanelOpen, rightPanelTab, setRightPanelOpen, setRightPanelTab]);
 
   const openTabs = useWorkspaceStore((s) => s.openTabs);
   const activeTabId = useWorkspaceStore((s) => s.activeTabId);
@@ -79,6 +106,62 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
   const [historyOpen, setHistoryOpen] = React.useState(false);
   const [exportOpen, setExportOpen] = React.useState(false);
   const [mobileStructureOpen, setMobileStructureOpen] = React.useState(false);
+  const [rightPanelWidth, setRightPanelWidth] = React.useState<number>(
+    RIGHT_PANEL_DEFAULT_WIDTH,
+  );
+  const [isResizingRightPanel, setIsResizingRightPanel] = React.useState(false);
+
+  React.useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(RIGHT_PANEL_WIDTH_STORAGE_KEY);
+      if (saved) {
+        const parsed = Number(saved);
+        if (!Number.isNaN(parsed)) {
+          setRightPanelWidth(clampRightPanelWidth(parsed));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const persistRightPanelWidth = React.useCallback((nextWidth: number) => {
+    const clamped = clampRightPanelWidth(nextWidth);
+    setRightPanelWidth(clamped);
+    try {
+      window.localStorage.setItem(RIGHT_PANEL_WIDTH_STORAGE_KEY, String(clamped));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleRightPanelResizeStart = React.useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startWidth = rightPanelWidth;
+      setIsResizingRightPanel(true);
+
+      let latestWidth = startWidth;
+
+      const onMouseMove = (moveEvent: MouseEvent) => {
+        const delta = startX - moveEvent.clientX;
+        latestWidth = clampRightPanelWidth(startWidth + delta);
+        setRightPanelWidth(latestWidth);
+      };
+
+      const onMouseUp = () => {
+        setIsResizingRightPanel(false);
+        persistRightPanelWidth(latestWidth);
+        window.removeEventListener("mousemove", onMouseMove);
+        window.removeEventListener("mouseup", onMouseUp);
+      };
+
+      window.addEventListener("mousemove", onMouseMove);
+      window.addEventListener("mouseup", onMouseUp);
+    },
+    [rightPanelWidth, persistRightPanelWidth],
+  );
   // Bumped when content is replaced externally (AI accept, version restore)
   // to remount the editor with the new document.
   const [editorRevision, setEditorRevision] = React.useState(0);
@@ -470,9 +553,9 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
   const hideChrome = focusMode || zenMode;
 
   return (
-    <div className="-mx-3 -my-4 flex h-[calc(100vh-3.5rem)] flex-col sm:-mx-6 sm:-my-8">
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-elevated px-3 py-1.5 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+    <div className="-mx-3 -my-4 flex h-[calc(100vh-3rem)] flex-col sm:-mx-6 sm:-my-8">
+      <StudioHeaderPortal>
+        <div className="flex min-w-0 items-center gap-2 border-l border-border-subtle pl-2 sm:gap-2.5 sm:pl-3">
           {!hideChrome ? (
             <Button
               variant="ghost"
@@ -480,12 +563,12 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
               onClick={() => setMobileStructureOpen((v) => !v)}
               title="Toggle Structure"
               aria-label="Toggle Structure"
-              className="md:hidden"
+              className="h-8 w-8 md:hidden"
             >
               <ListTree className="h-4 w-4" />
             </Button>
           ) : null}
-          <span className="truncate font-serif text-sm text-ink-primary sm:text-base">
+          <span className="truncate font-serif text-sm text-ink-primary">
             {script.title}
           </span>
           <SaveStatusIndicator
@@ -499,15 +582,16 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
           />
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setCommandPaletteOpen(true)}
             title="Command Palette (Ctrl+K)"
+            className="h-8 px-2"
           >
             <Command className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Ctrl+K</span>
+            <span className="hidden xl:inline">Ctrl+K</span>
           </Button>
           <Button
             variant="ghost"
@@ -515,8 +599,9 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
             onClick={() => setGlobalSearchOpen(true)}
             title="Global Search (Ctrl+Shift+K)"
             aria-label="Global Search"
+            className="h-8 w-8"
           >
-            <Search className="h-4 w-4" />
+            <Search className="h-3.5 w-3.5" />
           </Button>
           <Button
             variant="ghost"
@@ -524,34 +609,55 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
             onClick={() => setIdeaInboxOpen(true)}
             title="Quick Notes & Idea Inbox (Ctrl+Shift+I)"
             aria-label="Idea Inbox"
+            className="h-8 w-8"
           >
-            <Lightbulb className="h-4 w-4" />
+            <Lightbulb className="h-3.5 w-3.5" />
           </Button>
-          <Button
-            variant={copilotOpen ? "primary" : "ghost"}
-            size="sm"
-            onClick={toggleCopilot}
-            disabled={!activeScene}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Copilot
-          </Button>
+          {aiConfigured ? (
+            <Button
+              variant={copilotOpen ? "primary" : "ghost"}
+              size="sm"
+              onClick={toggleCopilot}
+              disabled={!activeScene}
+              className="h-8 px-2.5"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Copilot</span>
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setHistoryOpen(true)}
             disabled={!activeScene}
+            className="h-8 px-2"
+            title="Version History"
           >
             <History className="h-3.5 w-3.5" />
-            History
+            <span className="hidden xl:inline">History</span>
           </Button>
           <Button
             variant="secondary"
             size="sm"
             onClick={() => setExportOpen(true)}
+            className="h-8 px-2.5"
           >
             <Download className="h-3.5 w-3.5" />
-            Export
+            <span className="hidden md:inline">Export</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleRightPanel}
+            title={
+              rightPanelOpen
+                ? "Hide Right Panel (View & Links / AI Copilot)"
+                : "Show Right Panel (View & Links / AI Copilot)"
+            }
+            aria-label="Toggle Right Panel"
+            className="h-8 w-8 lg:hidden"
+          >
+            <PanelRight className="h-3.5 w-3.5" />
           </Button>
           <Button
             variant="ghost"
@@ -559,15 +665,16 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
             onClick={toggleFocusMode}
             title="Toggle Focus Mode (Ctrl+Shift+F)"
             aria-label="Toggle Focus Mode"
+            className="h-8 w-8"
           >
             {hideChrome ? (
-              <Minimize2 className="h-4 w-4" />
+              <Minimize2 className="h-3.5 w-3.5" />
             ) : (
-              <Maximize2 className="h-4 w-4" />
+              <Maximize2 className="h-3.5 w-3.5" />
             )}
           </Button>
         </div>
-      </div>
+      </StudioHeaderPortal>
 
       {!hideChrome ? (
         <WorkspaceTabsBar
@@ -600,7 +707,7 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
           <div
             className={
               mobileStructureOpen
-                ? "fixed bottom-0 left-0 top-14 z-40 flex md:static md:z-auto"
+                ? "fixed bottom-0 left-0 top-12 z-40 flex md:static md:z-auto"
                 : "hidden md:flex"
             }
           >
@@ -648,55 +755,133 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
           </div>
         )}
 
-        {!hideChrome && copilotOpen ? (
-          <AICopilotPanel
-            projectId={projectId}
-            sceneId={activeScene?.id ?? null}
-            sceneHeading={activeScene?.heading ?? "Untitled"}
-            onAcceptReplace={async (text) => {
-              if (!activeScene) return;
-              await fetch(`/api/scenes/${activeScene.id}/versions`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ reason: "pre_ai_replace" }),
-              });
-              const lines = text.split("\n").filter((l) => l.trim().length > 0);
-              const nextDoc: JSONContent = {
-                type: "doc",
-                content: lines.map((line) => ({
-                  type: "action",
-                  content: [{ type: "text", text: line }],
-                })),
-              };
-              handleSceneChange(nextDoc, activeScene.heading);
-              setEditorRevision((r) => r + 1);
-            }}
-            onInsertAppend={(text) => {
-              if (!activeScene) return;
-              const existing =
-                (
-                  localDraftsRef.current[activeScene.id] ??
-                  (activeScene.screenplayBlocks as unknown as JSONContent)
-                )?.content ?? [];
-              const appended = text
-                .split("\n")
-                .filter((l) => l.trim().length > 0)
-                .map((line) => ({
-                  type: "action",
-                  content: [{ type: "text", text: line }],
-                }));
-              handleSceneChange(
-                { type: "doc", content: [...existing, ...appended] },
-                activeScene.heading,
-              );
-              setEditorRevision((r) => r + 1);
-            }}
-          />
-        ) : !hideChrome ? (
-          <SceneInspector
-            projectId={projectId}
-            sceneId={activeScene?.id ?? null}
-          />
+        {!hideChrome && rightPanelOpen ? (
+          <aside
+            style={{ width: `${rightPanelWidth}px` }}
+            className="relative flex max-w-[90vw] shrink-0 flex-col border-l border-border-subtle bg-surface"
+          >
+            {/* Drag handle slider to resize right panel width */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize right panel"
+              aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
+              aria-valuemax={RIGHT_PANEL_MAX_WIDTH}
+              aria-valuenow={rightPanelWidth}
+              title="Drag to resize panel (double-click to reset)"
+              onMouseDown={handleRightPanelResizeStart}
+              onDoubleClick={() => persistRightPanelWidth(RIGHT_PANEL_DEFAULT_WIDTH)}
+              className={`group absolute inset-y-0 -left-1 z-20 flex w-2.5 cursor-col-resize select-none items-center justify-center transition-colors ${
+                isResizingRightPanel ? "bg-accent-primary/20" : "hover:bg-accent-primary/15"
+              }`}
+            >
+              <div
+                className={`h-full w-0.5 transition-colors ${
+                  isResizingRightPanel
+                    ? "bg-accent-primary"
+                    : "bg-transparent group-hover:bg-accent-primary/60"
+                }`}
+              />
+            </div>
+            {/* Switcher between Editor View & Links and AI Copilot (AI tab hidden until configured) */}
+            <div className="flex items-center justify-between gap-1 border-b border-border-subtle bg-elevated px-2 py-1.5">
+              {aiConfigured ? (
+                <div className="grid flex-1 grid-cols-2 gap-1 rounded-md bg-surface p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setRightPanelTab("inspector")}
+                    className={
+                      rightPanelTab === "inspector"
+                        ? "flex items-center justify-center gap-1.5 rounded-xs bg-elevated px-2 py-1 font-medium text-ink-primary shadow-2xs cursor-pointer"
+                        : "flex items-center justify-center gap-1.5 rounded-xs px-2 py-1 text-ink-secondary hover:text-ink-primary cursor-pointer"
+                    }
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    <span className="truncate">View &amp; Links</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRightPanelTab("copilot")}
+                    className={
+                      rightPanelTab === "copilot"
+                        ? "flex items-center justify-center gap-1.5 rounded-xs bg-elevated px-2 py-1 font-medium text-ink-primary shadow-2xs cursor-pointer"
+                        : "flex items-center justify-center gap-1.5 rounded-xs px-2 py-1 text-ink-secondary hover:text-ink-primary cursor-pointer"
+                    }
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span className="truncate">AI Copilot</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 px-1.5 text-xs font-medium text-ink-primary">
+                  <Eye className="h-3.5 w-3.5 text-ink-muted" />
+                  <span>View &amp; Links</span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setRightPanelOpen(false)}
+                title="Hide right panel"
+                aria-label="Hide right panel"
+                className="rounded-xs p-1 text-ink-muted hover:bg-surface hover:text-ink-primary cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {aiConfigured && rightPanelTab === "copilot" ? (
+              <AICopilotPanel
+                projectId={projectId}
+                sceneId={activeScene?.id ?? null}
+                sceneHeading={activeScene?.heading ?? "Untitled"}
+                onAcceptReplace={async (text) => {
+                  if (!activeScene) return;
+                  await fetch(`/api/scenes/${activeScene.id}/versions`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ reason: "pre_ai_replace" }),
+                  });
+                  const lines = text
+                    .split("\n")
+                    .filter((l) => l.trim().length > 0);
+                  const nextDoc: JSONContent = {
+                    type: "doc",
+                    content: lines.map((line) => ({
+                      type: "action",
+                      content: [{ type: "text", text: line }],
+                    })),
+                  };
+                  handleSceneChange(nextDoc, activeScene.heading);
+                  setEditorRevision((r) => r + 1);
+                }}
+                onInsertAppend={(text) => {
+                  if (!activeScene) return;
+                  const existing =
+                    (
+                      localDraftsRef.current[activeScene.id] ??
+                      (activeScene.screenplayBlocks as unknown as JSONContent)
+                    )?.content ?? [];
+                  const appended = text
+                    .split("\n")
+                    .filter((l) => l.trim().length > 0)
+                    .map((line) => ({
+                      type: "action",
+                      content: [{ type: "text", text: line }],
+                    }));
+                  handleSceneChange(
+                    { type: "doc", content: [...existing, ...appended] },
+                    activeScene.heading,
+                  );
+                  setEditorRevision((r) => r + 1);
+                }}
+              />
+            ) : (
+              <SceneInspector
+                projectId={projectId}
+                sceneId={activeScene?.id ?? null}
+              />
+            )}
+          </aside>
         ) : null}
       </div>
 
@@ -710,6 +895,7 @@ export function ScreenplayWorkspace({ projectId }: ScreenplayWorkspaceProps) {
         onOpenIdeaInbox={() => setIdeaInboxOpen(true)}
         onToggleZenMode={toggleZenMode}
         onToggleCopilot={toggleCopilot}
+        aiConfigured={aiConfigured}
       />
 
       <GlobalSearchModal

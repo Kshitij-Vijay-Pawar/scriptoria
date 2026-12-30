@@ -29,16 +29,6 @@ export const relationshipTypeSchema = z.enum([
   "other",
 ]);
 
-export const createRelationshipSchema = z.object({
-  characterAId: z.string().uuid(),
-  characterBId: z.string().uuid(),
-  relationshipType: relationshipTypeSchema.default("ally"),
-  description: z.string().trim().max(1000).optional().or(z.literal("")),
-  dynamicArc: z.string().trim().max(1000).optional().or(z.literal("")),
-});
-
-export const updateRelationshipSchema = createRelationshipSchema.partial();
-
 export const interiorExteriorSchema = z.enum(["INT", "EXT", "INT/EXT"]);
 
 export const createLocationSchema = z.object({
@@ -76,8 +66,6 @@ export const reorderTimelineSchema = z.object({
 
 export type CreateCharacterInput = z.infer<typeof createCharacterSchema>;
 export type UpdateCharacterInput = z.infer<typeof updateCharacterSchema>;
-export type CreateRelationshipInput = z.infer<typeof createRelationshipSchema>;
-export type UpdateRelationshipInput = z.infer<typeof updateRelationshipSchema>;
 export type CreateLocationInput = z.infer<typeof createLocationSchema>;
 export type UpdateLocationInput = z.infer<typeof updateLocationSchema>;
 export type CreatePropInput = z.infer<typeof createPropSchema>;

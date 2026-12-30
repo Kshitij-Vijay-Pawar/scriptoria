@@ -27,6 +27,28 @@ export async function updateProfile(
         : input.handle.replace(/^@/, "").toLowerCase();
 
   if (normalizedHandle) {
+    const RESERVED = new Set([
+      "studio",
+      "feed",
+      "login",
+      "register",
+      "settings",
+      "api",
+      "launch",
+      "admin",
+      "support",
+      "help",
+      "about",
+      "forgot-password",
+      "reset-password",
+    ]);
+    if (RESERVED.has(normalizedHandle)) {
+      throw new AuthGuardError(
+        `Username @${normalizedHandle} is reserved. Please choose another.`,
+        400,
+      );
+    }
+
     const [existing] = await db
       .select({ id: profiles.id })
       .from(profiles)

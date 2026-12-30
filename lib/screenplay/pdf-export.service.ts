@@ -29,6 +29,23 @@ export interface PdfExportOptions {
   includeParentheticals?: boolean;
 }
 
+/**
+ * Sanitizes text for pdf-lib's StandardFonts (WinAnsi encoding) so scripts
+ * containing Devanagari, em-dashes, smart quotes, or symbols never crash PDF export.
+ */
+function sanitizePdfText(text: string): string {
+  return text
+    .replace(/[\u2014]/g, "--")
+    .replace(/[\u2013]/g, "-")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\u2026/g, "...")
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 function extractNodeText(node: TiptapNode): string {
   if (node.type === "entityMention") {
     const label = node.attrs?.label;
@@ -45,7 +62,8 @@ function wrapText(
   fontSize: number,
   maxWidth: number,
 ): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  const safe = sanitizePdfText(text);
+  const words = safe.split(/\s+/).filter(Boolean);
   if (words.length === 0) return [""];
 
   const lines: string[] = [];
@@ -92,7 +110,7 @@ export async function generateScreenplayPdf(
     ]);
     const centerX = SCREENPLAY_PAGE_WIDTH / 2;
 
-    const upperTitle = script.title.toUpperCase();
+    const upperTitle = sanitizePdfText(script.title).toUpperCase() || "UNTITLED SCREENPLAY";
     const titleWidth = courierBold.widthOfTextAtSize(upperTitle, 14);
     titlePage.drawText(upperTitle, {
       x: centerX - titleWidth / 2,
@@ -103,14 +121,17 @@ export async function generateScreenplayPdf(
     });
 
     if (script.subtitle) {
-      const subWidth = courier.widthOfTextAtSize(script.subtitle, FONT_SIZE);
-      titlePage.drawText(script.subtitle, {
-        x: centerX - subWidth / 2,
-        y: SCREENPLAY_PAGE_HEIGHT * 0.58,
-        size: FONT_SIZE,
-        font: courier,
-        color: ink,
-      });
+      const safeSub = sanitizePdfText(script.subtitle);
+      if (safeSub) {
+        const subWidth = courier.widthOfTextAtSize(safeSub, FONT_SIZE);
+        titlePage.drawText(safeSub, {
+          x: centerX - subWidth / 2,
+          y: SCREENPLAY_PAGE_HEIGHT * 0.58,
+          size: FONT_SIZE,
+          font: courier,
+          color: ink,
+        });
+      }
     }
 
     const byLabel = "Written by";
@@ -123,7 +144,7 @@ export async function generateScreenplayPdf(
       color: ink,
     });
 
-    const author = script.writtenBy || "Anonymous";
+    const author = sanitizePdfText(script.writtenBy || "Anonymous") || "Anonymous";
     const authorWidth = courier.widthOfTextAtSize(author, FONT_SIZE);
     titlePage.drawText(author, {
       x: centerX - authorWidth / 2,
@@ -134,7 +155,10 @@ export async function generateScreenplayPdf(
     });
 
     if (script.contactInfo) {
-      const contactLines = script.contactInfo.split("\n");
+      const contactLines = script.contactInfo
+        .split("\n")
+        .map((l) => sanitizePdfText(l))
+        .filter(Boolean);
       contactLines.forEach((line, idx) => {
         titlePage.drawText(line, {
           x: MARGIN_LEFT,
@@ -219,7 +243,7 @@ export async function generateScreenplayPdf(
       if (type === "transition" && !includeTransitions) continue;
       if (type === "parenthetical" && !includeParentheticals) continue;
 
-      const rawText = extractNodeText(block).trim();
+      const rawText = sanitizePdfText(extractNodeText(block));
       if (!rawText) continue;
 
       if (type === "note") {
@@ -288,7 +312,7 @@ export async function generateScreenplayPdf(
         ensureSpace(lines.length + 1);
 
         if (includeSceneNumbers && scene.sceneNumber) {
-          page.drawText(scene.sceneNumber, {
+          page.drawText(sanitizePdfText(scene.sceneNumber), {
             x: 54,
             y: cursorY,
             size: FONT_SIZE,

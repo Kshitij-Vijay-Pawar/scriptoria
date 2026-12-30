@@ -22,6 +22,10 @@ export const DEFAULT_SHORTCUTS: Record<string, string> = {
   toggleZenMode: "Ctrl+Shift+Z",
 };
 
+export type LeftSidebarMode = "expanded" | "icons" | "hidden";
+export type RightPanelTab = "inspector" | "copilot";
+export type ContinuityRunMode = "manual" | "auto";
+
 interface EditorState {
   scriptId: string;
   title: string;
@@ -42,7 +46,10 @@ interface EditorState {
   dailyWordGoal: number;
   shortcuts: Record<string, string>;
   leftSidebarOpen: boolean;
+  leftSidebarMode: LeftSidebarMode;
   rightPanelOpen: boolean;
+  rightPanelTab: RightPanelTab;
+  continuityRunMode: ContinuityRunMode;
   shortcutsOpen: boolean;
   visibility: EditorVisibilityOptions;
 
@@ -59,7 +66,12 @@ interface EditorState {
   setDailyWordGoal: (goal: number) => void;
   setShortcut: (action: string, binding: string) => void;
   toggleLeftSidebar: () => void;
+  setLeftSidebarMode: (mode: LeftSidebarMode) => void;
+  cycleLeftSidebarMode: () => void;
   toggleRightPanel: () => void;
+  setRightPanelOpen: (open: boolean) => void;
+  setRightPanelTab: (tab: RightPanelTab) => void;
+  setContinuityRunMode: (mode: ContinuityRunMode) => void;
   setShortcutsOpen: (open: boolean) => void;
   toggleVisibility: (key: keyof EditorVisibilityOptions) => void;
 }
@@ -86,7 +98,10 @@ export const useEditorStore = create<EditorState>()(
       dailyWordGoal: 1000,
       shortcuts: { ...DEFAULT_SHORTCUTS },
       leftSidebarOpen: true,
+      leftSidebarMode: "expanded",
       rightPanelOpen: true,
+      rightPanelTab: "inspector",
+      continuityRunMode: "manual",
       shortcutsOpen: false,
       visibility: {
         showNotes: true,
@@ -145,9 +160,11 @@ export const useEditorStore = create<EditorState>()(
           state.focusMode = !state.focusMode;
           if (state.focusMode) {
             state.leftSidebarOpen = false;
+            state.leftSidebarMode = "hidden";
             state.rightPanelOpen = false;
           } else {
             state.leftSidebarOpen = true;
+            state.leftSidebarMode = "expanded";
             state.rightPanelOpen = true;
           }
         }),
@@ -178,12 +195,53 @@ export const useEditorStore = create<EditorState>()(
 
       toggleLeftSidebar: () =>
         set((state) => {
-          state.leftSidebarOpen = !state.leftSidebarOpen;
+          const nextOpen = !state.leftSidebarOpen;
+          state.leftSidebarOpen = nextOpen;
+          state.leftSidebarMode = nextOpen ? "expanded" : "hidden";
+        }),
+
+      setLeftSidebarMode: (mode) =>
+        set((state) => {
+          state.leftSidebarMode = mode;
+          state.leftSidebarOpen = mode !== "hidden";
+        }),
+
+      cycleLeftSidebarMode: () =>
+        set((state) => {
+          const order: LeftSidebarMode[] = ["expanded", "icons", "hidden"];
+          const next =
+            order[(order.indexOf(state.leftSidebarMode) + 1) % order.length] ??
+            "expanded";
+          state.leftSidebarMode = next;
+          state.leftSidebarOpen = next !== "hidden";
         }),
 
       toggleRightPanel: () =>
         set((state) => {
           state.rightPanelOpen = !state.rightPanelOpen;
+        }),
+
+      setRightPanelOpen: (open) =>
+        set((state) => {
+          state.rightPanelOpen = open;
+        }),
+
+      setRightPanelTab: (tab) =>
+        set((state) => {
+          state.rightPanelTab = tab;
+          state.rightPanelOpen = true;
+        }),
+
+      setContinuityRunMode: (mode) =>
+        set((state) => {
+          state.continuityRunMode = mode;
+          if (typeof window !== "undefined") {
+            try {
+              window.localStorage.setItem("scriptoria-continuity-mode", mode);
+            } catch {
+              // ignore storage errors
+            }
+          }
         }),
 
       setShortcutsOpen: (open) =>

@@ -3,23 +3,86 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Loader2, XCircle } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
 import { Button, Input } from "@/components/ui";
+
+type UsernameStatus =
+  | { state: "idle" }
+  | { state: "checking" }
+  | { state: "available"; normalized: string }
+  | { state: "unavailable"; reason: string };
 
 export default function RegisterPage() {
   const router = useRouter();
   const [name, setName] = React.useState("");
+  const [username, setUsername] = React.useState("");
+  const [usernameStatus, setUsernameStatus] = React.useState<UsernameStatus>({
+    state: "idle",
+  });
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [isPending, setIsPending] = React.useState(false);
 
+  React.useEffect(() => {
+    const cleaned = username.trim().replace(/^@/, "").toLowerCase();
+    if (!cleaned) {
+      setUsernameStatus({ state: "idle" });
+      return;
+    }
+    if (cleaned.length < 3) {
+      setUsernameStatus({
+        state: "unavailable",
+        reason: "Username must be at least 3 characters.",
+      });
+      return;
+    }
+
+    setUsernameStatus({ state: "checking" });
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/profile/check-username?username=${encodeURIComponent(cleaned)}`,
+        );
+        const data = (await res.json()) as {
+          available: boolean;
+          normalized: string;
+          reason?: string;
+        };
+        if (data.available) {
+          setUsernameStatus({
+            state: "available",
+            normalized: data.normalized,
+          });
+        } else {
+          setUsernameStatus({
+            state: "unavailable",
+            reason: data.reason || "Username is already taken.",
+          });
+        }
+      } catch {
+        setUsernameStatus({ state: "idle" });
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [username]);
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
 
+    const cleanedUsername = username.trim().replace(/^@/, "").toLowerCase();
+    if (cleanedUsername.length < 3) {
+      setError("Please choose a unique username (at least 3 characters).");
+      return;
+    }
+    if (usernameStatus.state === "unavailable") {
+      setError(usernameStatus.reason);
+      return;
+    }
     if (password.length < 8) {
       setError("Password must be at least 8 characters.");
       return;
@@ -28,6 +91,19 @@ export default function RegisterPage() {
     setIsPending(true);
 
     try {
+      // Double-check uniqueness right before creating the account
+      const checkRes = await fetch(
+        `/api/profile/check-username?username=${encodeURIComponent(cleanedUsername)}`,
+      );
+      const checkData = (await checkRes.json()) as {
+        available: boolean;
+        reason?: string;
+      };
+      if (!checkData.available) {
+        setError(checkData.reason || "That username is already taken.");
+        return;
+      }
+
       const result = await authClient.signUp.email({
         name: name.trim(),
         email: email.trim(),
@@ -38,6 +114,17 @@ export default function RegisterPage() {
         setError(result.error.message || "Could not create account.");
         return;
       }
+
+      // Save chosen unique username to profile immediately
+      await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: name.trim(),
+          handle: cleanedUsername,
+          isPublic: true,
+        }),
+      });
 
       router.push("/studio");
       router.refresh();
@@ -74,6 +161,58 @@ export default function RegisterPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
+        </div>
+
+        <div>
+          <label
+            htmlFor="username"
+            className="mb-1.5 block text-xs font-medium text-ink-secondary"
+          >
+            Username (unique)
+          </label>
+          <div className="relative flex items-center">
+            <span className="pointer-events-none absolute left-3 font-mono text-xs text-ink-muted">
+              @
+            </span>
+            <Input
+              id="username"
+              type="text"
+              autoComplete="username"
+              required
+              minLength={3}
+              maxLength={30}
+              placeholder="alex_rivera"
+              className="pl-7 pr-8 font-mono text-sm"
+              value={username}
+              onChange={(e) =>
+                setUsername(
+                  e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""),
+                )
+              }
+            />
+            <span className="pointer-events-none absolute right-2.5 flex items-center">
+              {usernameStatus.state === "checking" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-muted" />
+              ) : usernameStatus.state === "available" ? (
+                <CheckCircle2 className="h-3.5 w-3.5 text-status-success" />
+              ) : usernameStatus.state === "unavailable" ? (
+                <XCircle className="h-3.5 w-3.5 text-status-danger" />
+              ) : null}
+            </span>
+          </div>
+          {usernameStatus.state === "available" ? (
+            <p className="mt-1 text-[11px] text-status-success">
+              @{usernameStatus.normalized} is available
+            </p>
+          ) : usernameStatus.state === "unavailable" ? (
+            <p className="mt-1 text-[11px] text-status-danger">
+              {usernameStatus.reason}
+            </p>
+          ) : (
+            <p className="mt-1 text-[11px] text-ink-muted">
+              3–30 characters: letters, numbers, and underscores only.
+            </p>
+          )}
         </div>
 
         <div>
@@ -138,7 +277,15 @@ export default function RegisterPage() {
           </p>
         ) : null}
 
-        <Button type="submit" className="w-full" disabled={isPending}>
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={
+            isPending ||
+            usernameStatus.state === "unavailable" ||
+            usernameStatus.state === "checking"
+          }
+        >
           {isPending ? "Creating account..." : "Create account"}
         </Button>
       </form>

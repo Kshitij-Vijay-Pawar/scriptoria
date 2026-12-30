@@ -51,12 +51,8 @@ export function SceneInspector({ projectId, sceneId }: SceneInspectorProps) {
   });
 
   return (
-    <aside className="hidden w-64 shrink-0 flex-col overflow-y-auto border-l border-border-subtle bg-surface p-4 xl:flex">
-      <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-        Editor View &amp; Links
-      </p>
-
-      <div className="mt-4 space-y-5">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+      <div className="space-y-5">
         {/* Visibility Options */}
         <div>
           <div className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
@@ -153,6 +149,6 @@ export function SceneInspector({ projectId, sceneId }: SceneInspectorProps) {
           </div>
         </div>
       </div>
-    </aside>
+    </div>
   );
 }

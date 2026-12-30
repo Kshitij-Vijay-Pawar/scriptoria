@@ -29,27 +29,5 @@ export const generateImageSchema = z.object({
   referenceAssetIds: z.array(z.string().uuid()).max(4).default([]),
 });
 
-export const createStoryboardSchema = z.object({
-  sceneId: z.string().uuid(),
-  title: z.string().trim().min(1, "Title is required").max(160),
-});
-
-export const createStoryboardFrameSchema = z.object({
-  assetId: z.string().uuid().nullable().optional(),
-  shotType: z.string().trim().min(1).max(40).default("WIDE"),
-  cameraMovement: z.string().trim().max(80).optional().or(z.literal("")),
-  actionNotes: z.string().trim().max(1000).optional().or(z.literal("")),
-  dialogueExcerpt: z.string().trim().max(500).optional().or(z.literal("")),
-  durationSeconds: z.number().int().min(1).max(600).nullable().optional(),
-});
-
-export const reorderFramesSchema = z.object({
-  orderedFrameIds: z.array(z.string().uuid()).min(1),
-});
-
 export type UpdateAssetInput = z.infer<typeof updateAssetSchema>;
 export type GenerateImageInput = z.infer<typeof generateImageSchema>;
-export type CreateStoryboardInput = z.infer<typeof createStoryboardSchema>;
-export type CreateStoryboardFrameInput = z.infer<
-  typeof createStoryboardFrameSchema
->;

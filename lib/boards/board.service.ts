@@ -2,15 +2,11 @@ import "server-only";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
-  characterRelationships,
   conspiracyLinks,
   projects,
-  relationshipEvolutions,
   visualBoards,
   type ConspiracyLink,
   type ConspiracyVisibility,
-  type ExtendedRelationshipType,
-  type RelationshipEvolution,
   type VisualBoard,
   type VisualBoardEngine,
   type VisualBoardType,
@@ -175,77 +171,6 @@ export async function createConspiracyLink(
       note: input.note ?? null,
       visibility: input.visibility,
       revealSceneId: input.revealSceneId ?? null,
-    })
-    .returning();
-
-  return created!;
-}
-
-export async function listRelationshipEvolutions(
-  projectId: string,
-  relationshipId: string,
-  ownerId: string,
-): Promise<RelationshipEvolution[]> {
-  await assertProjectOwner(projectId, ownerId);
-
-  const [rel] = await db
-    .select({ id: characterRelationships.id })
-    .from(characterRelationships)
-    .where(
-      and(
-        eq(characterRelationships.id, relationshipId),
-        eq(characterRelationships.projectId, projectId),
-      ),
-    )
-    .limit(1);
-
-  if (!rel) throw new Error("Relationship not found");
-
-  return db
-    .select()
-    .from(relationshipEvolutions)
-    .where(eq(relationshipEvolutions.relationshipId, relationshipId))
-    .orderBy(asc(relationshipEvolutions.sortOrder));
-}
-
-export async function createRelationshipEvolution(
-  projectId: string,
-  relationshipId: string,
-  ownerId: string,
-  input: {
-    actOrSceneRef: string;
-    relationshipType: ExtendedRelationshipType;
-    emotionalStatus: string;
-    isSecret: boolean;
-    notes?: string;
-    sortOrder: number;
-  },
-): Promise<RelationshipEvolution> {
-  await assertProjectOwner(projectId, ownerId);
-
-  const [rel] = await db
-    .select({ id: characterRelationships.id })
-    .from(characterRelationships)
-    .where(
-      and(
-        eq(characterRelationships.id, relationshipId),
-        eq(characterRelationships.projectId, projectId),
-      ),
-    )
-    .limit(1);
-
-  if (!rel) throw new Error("Relationship not found");
-
-  const [created] = await db
-    .insert(relationshipEvolutions)
-    .values({
-      relationshipId,
-      actOrSceneRef: input.actOrSceneRef.trim(),
-      relationshipType: input.relationshipType,
-      emotionalStatus: input.emotionalStatus.trim(),
-      isSecret: input.isSecret,
-      notes: input.notes ?? null,
-      sortOrder: input.sortOrder,
     })
     .returning();
 

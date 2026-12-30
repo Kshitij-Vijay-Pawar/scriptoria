@@ -66,7 +66,12 @@ function doc(
       | "character"
       | "parenthetical"
       | "dialogue"
-      | "transition";
+      | "transition"
+      | "shot"
+      | "note"
+      | "heading1"
+      | "heading2"
+      | "heading3";
     text: string;
   }>,
 ) {
@@ -101,23 +106,49 @@ async function main() {
 
   console.log(`Found owner: ${owner.displayName} (${owner.email}, id=${owner.id})`);
 
-  // Idempotency check
+  // Ensure owner profile has a DiceBear avatar, public profile, and unique handle if missing
+  if (!owner.avatarUrl || !owner.handle) {
+    const nextAvatar =
+      owner.avatarUrl ||
+      `https://api.dicebear.com/11.x/avataaars/svg?seed=${encodeURIComponent(owner.id)}`;
+    let nextHandle = owner.handle;
+    if (!nextHandle) {
+      const [taken] = await db
+        .select({ id: schema.profiles.id })
+        .from(schema.profiles)
+        .where(eq(schema.profiles.handle, "kshitij_pawar"))
+        .limit(1);
+      nextHandle = taken ? `kshitij_${owner.id.slice(0, 6)}` : "kshitij_pawar";
+    }
+    await db
+      .update(schema.profiles)
+      .set({
+        avatarUrl: nextAvatar,
+        handle: nextHandle,
+        isPublic: true,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.profiles.id, owner.id));
+    console.log(`Updated owner profile: @${nextHandle} (public + DiceBear avatar)`);
+  }
+
+  // Refresh existing KAALCHAKRA project cleanly on re-run
   const existing = await db
     .select()
     .from(schema.projects)
     .where(
       and(
         eq(schema.projects.ownerId, owner.id),
-        eq(schema.projects.title, "KAALCHAKRA (कालचक्र)"),
+        or(
+          eq(schema.projects.title, "KAALCHAKRA (कालचक्र)"),
+          eq(schema.projects.title, "KAALCHAKRA"),
+        ),
       ),
-    )
-    .limit(1);
-
-  if (existing[0]) {
-    console.log(
-      `Project "KAALCHAKRA (कालचक्र)" already exists for ${owner.displayName} (id=${existing[0].id}). Skipping duplicate seed.`,
     );
-    return;
+
+  for (const oldProject of existing) {
+    await db.delete(schema.projects).where(eq(schema.projects.id, oldProject.id));
+    console.log(`Removed previous KAALCHAKRA seed (${oldProject.id}) before refreshing.`);
   }
 
   // 2. Create Project
@@ -179,6 +210,10 @@ async function main() {
               type: "dialogue",
               text: "If the footage isn't doctored, then we're looking at the wrong question. Send the raw feed to my brother.",
             },
+            {
+              type: "note",
+              text: "Writer note: Keep Arjun's first line sharp and analytical — foreshadow Aditya's forensic obsession.",
+            },
           ]),
         },
         {
@@ -201,6 +236,7 @@ async function main() {
               type: "action",
               text: "Ancient dark ink spreads across both of Rudra's hands—glowing crimson for a heartbeat before settling into his skin.",
             },
+            { type: "shot", text: "CLOSE ON - RUDRA'S MARKED HANDS" },
           ]),
         },
       ],
@@ -623,39 +659,7 @@ async function main() {
     }
   }
 
-  // 5. Character Relationships
-  const relDefs: Array<{
-    a: string;
-    b: string;
-    type: "ally" | "rival" | "family" | "romantic" | "mentor" | "other";
-    desc: string;
-  }> = [
-    { a: "Arjun Deshmukh", b: "Aditya Deshmukh", type: "family", desc: "IAS officer younger brother and farmer-genius elder brother investigating the impossible murders together." },
-    { a: "Rudra Deshmukh", b: "Ananya Deshmukh", type: "romantic", desc: "Husband and wife; Ananya's murder is the emotional core of Rudra's mission." },
-    { a: "Rudra Deshmukh", b: "Mahesh Patil", type: "rival", desc: "Rudra's primary target—the political mastermind behind his family's murder." },
-    { a: "Arjun Deshmukh", b: "ACP Meera Kulkarni", type: "ally", desc: "Investigative partners uncovering both Rudra's trail and internal police corruption." },
-    { a: "Mahesh Patil", b: "Vikram Sethi", type: "ally", desc: "Political protection paired with drug-empire financing." },
-    { a: "Mahesh Patil", b: "Pratap Rao", type: "ally", desc: "Police Commissioner shielding the MLA from investigations." },
-    { a: "Mahesh Patil", b: "Raghav More", type: "ally", desc: "Political secretary who eventually turns against the MLA to save himself." },
-    { a: "Kabir Shaikh", b: "Aditi Joshi", type: "ally", desc: "Core student leaders of the Maharashtra Gen-Z anti-corruption movement." },
-    { a: "Rudra Deshmukh", b: "The Himalayan Sage", type: "mentor", desc: "The sage awakens the Mark of Kaal in Rudra and warns him that time is a debt." },
-  ];
-
-  for (const r of relDefs) {
-    const aId = charIdByName.get(r.a);
-    const bId = charIdByName.get(r.b);
-    if (aId && bId) {
-      await db.insert(schema.characterRelationships).values({
-        projectId: project.id,
-        characterAId: aId,
-        characterBId: bId,
-        relationshipType: r.type,
-        description: r.desc,
-      });
-    }
-  }
-
-  // 6. Locations & Props
+  // 5. Locations & Props
   await db.insert(schema.locations).values([
     { projectId: project.id, name: "LUXURY APARTMENT - MUMBAI", interiorExterior: "INT", timeOfDayDefault: "NIGHT", atmosphereNotes: "Cold marble, rain-streaked glass, locked-room mystery." },
     { projectId: project.id, name: "ANCIENT TEMPLE - HIMALAYAS", interiorExterior: "INT", timeOfDayDefault: "NIGHT", atmosphereNotes: "Flickering oil lamps, snowstorm outside, mythic stillness." },
@@ -703,7 +707,7 @@ async function main() {
   ]);
 
   console.log(
-    `Successfully seeded KAALCHAKRA (कालचक्र) for ${owner.displayName}: 1 script, 5 acts, 8 scenes, 17 characters, 9 relationships, 6 locations, 4 props, 8 timeline beats, 5 canonical memories, and 22 visual assets.`,
+    `Successfully seeded KAALCHAKRA (कालचक्र) for ${owner.displayName}: 1 script, 5 acts, 8 scenes, 17 characters, 6 locations, 4 props, 8 timeline beats, 5 canonical memories, and 22 visual assets.`,
   );
 }
 

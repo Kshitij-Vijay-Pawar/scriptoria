@@ -5,6 +5,7 @@ import {
   listUserApiKeys,
   saveUserApiKey,
 } from "@/lib/ai/byok/key-vault.service";
+import { validateProviderApiKey } from "@/lib/ai/byok/validate-key";
 import { createApiKeySchema } from "@/lib/validators/v2";
 
 export async function GET() {
@@ -31,6 +32,19 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Validation failed", issues: parsed.error.issues },
+        { status: 400 },
+      );
+    }
+
+    // Live-verify the API key works before storing it
+    const validation = await validateProviderApiKey({
+      provider: parsed.data.provider,
+      apiKey: parsed.data.apiKey,
+      baseUrl: parsed.data.baseUrl || null,
+    });
+    if (!validation.ok) {
+      return NextResponse.json(
+        { error: validation.message },
         { status: 400 },
       );
     }

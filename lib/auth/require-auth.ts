@@ -1,4 +1,5 @@
 import "server-only";
+import crypto from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/lib/db";
@@ -49,6 +50,10 @@ export async function requireAuth(): Promise<AuthenticatedContext> {
 
   const displayName =
     user.name?.trim() || user.email.split("@")[0] || "Writer";
+  const randomSeed = crypto.randomBytes(6).toString("hex");
+  const defaultAvatarUrl =
+    user.image ??
+    `https://api.dicebear.com/11.x/avataaars/svg?seed=${randomSeed}`;
 
   const [profile] = await db
     .insert(profiles)
@@ -56,7 +61,7 @@ export async function requireAuth(): Promise<AuthenticatedContext> {
       id: user.id,
       email: user.email,
       displayName,
-      avatarUrl: user.image ?? null,
+      avatarUrl: defaultAvatarUrl,
     })
     .onConflictDoUpdate({
       target: profiles.id,

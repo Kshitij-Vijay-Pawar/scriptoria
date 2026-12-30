@@ -2,19 +2,15 @@ import "server-only";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
-  characterRelationships,
   characters,
   sceneCharacters,
   scenes,
   type Character,
-  type CharacterRelationship,
   type Scene,
 } from "@/lib/db/schema";
 import type {
   CreateCharacterInput,
-  CreateRelationshipInput,
   UpdateCharacterInput,
-  UpdateRelationshipInput,
 } from "@/lib/validators/story-bible";
 
 export interface CharacterWithScenes extends Character {
@@ -112,72 +108,6 @@ export async function deleteCharacter(
       and(eq(characters.id, characterId), eq(characters.projectId, projectId)),
     )
     .returning({ id: characters.id });
-
-  return deleted.length > 0;
-}
-
-export async function listRelationships(
-  projectId: string,
-): Promise<CharacterRelationship[]> {
-  return db
-    .select()
-    .from(characterRelationships)
-    .where(eq(characterRelationships.projectId, projectId))
-    .orderBy(asc(characterRelationships.createdAt));
-}
-
-export async function createRelationship(
-  projectId: string,
-  input: CreateRelationshipInput,
-): Promise<CharacterRelationship> {
-  const [created] = await db
-    .insert(characterRelationships)
-    .values({
-      projectId,
-      characterAId: input.characterAId,
-      characterBId: input.characterBId,
-      relationshipType: input.relationshipType,
-      description: input.description || null,
-      dynamicArc: input.dynamicArc || null,
-    })
-    .returning();
-
-  if (!created) throw new Error("Failed to create relationship");
-  return created;
-}
-
-export async function updateRelationship(
-  projectId: string,
-  relationshipId: string,
-  input: UpdateRelationshipInput,
-): Promise<CharacterRelationship | null> {
-  const [updated] = await db
-    .update(characterRelationships)
-    .set(input)
-    .where(
-      and(
-        eq(characterRelationships.id, relationshipId),
-        eq(characterRelationships.projectId, projectId),
-      ),
-    )
-    .returning();
-
-  return updated ?? null;
-}
-
-export async function deleteRelationship(
-  projectId: string,
-  relationshipId: string,
-): Promise<boolean> {
-  const deleted = await db
-    .delete(characterRelationships)
-    .where(
-      and(
-        eq(characterRelationships.id, relationshipId),
-        eq(characterRelationships.projectId, projectId),
-      ),
-    )
-    .returning({ id: characterRelationships.id });
 
   return deleted.length > 0;
 }
